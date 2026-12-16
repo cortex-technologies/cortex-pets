@@ -1,0 +1,34 @@
+cmake_minimum_required(VERSION 3.20)
+project(cortex-pets VERSION 0.1.0 LANGUAGES CXX)
+
+include(GNUInstallDirs)
+include(CTest)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+add_compile_options(-Wall -Wextra -Wpedantic)
+
+find_package(nlohmann_json 3.2.0 REQUIRED)
+
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/version.hpp.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/generated/cortex_pets_version.hpp"
+  @ONLY
+)
+
+add_library(pets_core STATIC
+  src/core/paths.cpp
+  src/core/process.cpp
+)
+target_include_directories(pets_core PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}/src"
+  "${CMAKE_CURRENT_BINARY_DIR}/generated"
+)
+target_link_libraries(pets_core PUBLIC nlohmann_json::nlohmann_json)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/window/CMakeLists.txt")
+  add_subdirectory(src/window)
+endif()

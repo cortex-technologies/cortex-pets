@@ -1,0 +1,3 @@
+#pragma once
+#define CORTEX_PETS_VERSION "@PROJECT_VERSION@"
+#define CORTEX_PETS_WINDOW_PATH "@CMAKE_INSTALL_FULL_LIBEXECDIR@/cortex-pets/cortex-pets-window"
