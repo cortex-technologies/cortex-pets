@@ -1,4 +1,10 @@
-set(WINDOW_SOURCES layout.hpp creature_painter.hpp creature_painter.cpp)
+set(WINDOW_SOURCES
+    layout.hpp
+    creature_painter.hpp
+    creature_painter.cpp
+    scene_painter.hpp
+    scene_painter.cpp
+)
 
 add_library(pets_window STATIC ${WINDOW_SOURCES})
 set_target_properties(pets_window PROPERTIES AUTOMOC ON)
