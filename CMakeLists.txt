@@ -45,12 +45,16 @@ target_include_directories(pets_core PUBLIC
 )
 target_link_libraries(pets_core PUBLIC nlohmann_json::nlohmann_json)
 
-add_library(pets_cli STATIC
+add_executable(cortex-pets
+  src/cli/main.cpp
   src/cli/notify.cpp
   src/cli/daemon.cpp
   src/cli/service.cpp
+  src/cli/setup_cmd.cpp
 )
-target_link_libraries(pets_cli PRIVATE pets_core)
+target_link_libraries(cortex-pets PRIVATE pets_core)
+
+install(TARGETS cortex-pets RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/window/CMakeLists.txt")
   add_subdirectory(src/window)
