@@ -45,6 +45,8 @@ add_library(
 target_include_directories(pets_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(pets_core PUBLIC nlohmann_json::nlohmann_json)
 
+add_subdirectory(src/scene)
+
 add_executable(
     cortex-pets
     src/cli/main.cpp
