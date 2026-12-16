@@ -179,6 +179,7 @@ int run_daemon() {
     bool window_restart_pending = false;
     double window_restart_at = 0;
     double window_retry_delay = 0;
+    double window_started_at = 0;
 
     auto window_wanted = [&]() {
         for (const char* pet : {"claude", "cmd"}) {
@@ -189,7 +190,7 @@ int run_daemon() {
         return false;
     };
 
-    auto start_window = [&]() {
+    auto start_window = [&](double now) {
         if (window_unavailable)
             return;
         std::string program = pets::env_or_empty("CORTEX_PETS_WINDOW");
@@ -230,6 +231,7 @@ int run_daemon() {
         window_pid = pid;
         window_stopping = false;
         window_restart_pending = false;
+        window_started_at = now;
     };
 
     auto reap_children = [&](double now) {
@@ -244,14 +246,19 @@ int run_daemon() {
             if (pid != window_pid)
                 continue;
             bool intentional = window_stopping;
+            double ran = now - window_started_at;
             window_pid = -1;
             window_stopping = false;
+            window_started_at = 0;
             if (intentional) {
                 window_restart_pending = false;
                 window_restart_at = 0;
                 window_retry_delay = 0;
             } else if (window_wanted()) {
-                window_retry_delay = window_retry_delay <= 0 ? 1.0 : std::min(window_retry_delay * 2.0, 60.0);
+                if (ran >= 60.0)
+                    window_retry_delay = 1.0;
+                else
+                    window_retry_delay = window_retry_delay <= 0 ? 1.0 : std::min(window_retry_delay * 2.0, 60.0);
                 window_restart_at = now + window_retry_delay;
                 window_restart_pending = true;
             } else {
@@ -270,7 +277,7 @@ int run_daemon() {
                     return;
                 if (window_restart_pending && now < window_restart_at)
                     return;
-                start_window();
+                start_window(now);
             }
         } else {
             window_restart_pending = false;
