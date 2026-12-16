@@ -18,6 +18,8 @@ set(WINDOW_SOURCES
     daemon_client.cpp
     pet_window.hpp
     pet_window.cpp
+    app.hpp
+    app.cpp
 )
 
 add_library(pets_window STATIC ${WINDOW_SOURCES})
