@@ -90,6 +90,49 @@ std::string process_comm(int pid) {
     return content;
 }
 
+std::vector<std::string> process_arguments(int pid) {
+    std::vector<std::string> arguments;
+    if (pid <= 0)
+        return arguments;
+    std::string content;
+    if (!read_file("/proc/" + std::to_string(pid) + "/cmdline", content))
+        return arguments;
+    if (!content.empty() && content.back() == '\0')
+        content.pop_back();
+    std::size_t start = 0;
+    while (start < content.size()) {
+        std::size_t end = content.find('\0', start);
+        if (end == std::string::npos) {
+            arguments.push_back(content.substr(start));
+            break;
+        }
+        arguments.push_back(content.substr(start, end - start));
+        start = end + 1;
+    }
+    return arguments;
+}
+
+bool is_claude_program(const std::string& comm, const std::vector<std::string>& arguments) {
+    if (comm == "claude")
+        return true;
+    if (arguments.empty())
+        return false;
+    auto base_name = [](const std::string& path) {
+        std::size_t slash = path.find_last_of('/');
+        return slash == std::string::npos ? path : path.substr(slash + 1);
+    };
+    std::string program = base_name(arguments[0]);
+    if (program == "claude")
+        return true;
+    if (program != "node" && program != "bun")
+        return false;
+    if (arguments.size() < 2)
+        return false;
+    if (base_name(arguments[1]) == "claude")
+        return true;
+    return arguments[1].find("/claude-code/") != std::string::npos;
+}
+
 bool process_alive_with_start(int pid, uint64_t start_time) {
     if (pid <= 0)
         return false;
@@ -102,17 +145,21 @@ bool process_alive_with_start(int pid, uint64_t start_time) {
 
 int find_claude_pid(int start_pid) {
     if (start_pid <= 1)
-        return start_pid;
+        return 0;
     int pid = start_pid;
-    for (int depth = 0; depth < 64 && pid > 1; ++depth) {
-        if (process_comm(pid) == "claude")
+    for (int depth = 0; depth <= 64; ++depth) {
+        if (pid <= 1)
+            break;
+        if (is_claude_program(process_comm(pid), process_arguments(pid)))
             return pid;
+        if (depth == 64)
+            break;
         std::optional<int> parent = process_parent(pid);
         if (!parent || *parent <= 0 || *parent == pid)
             break;
         pid = *parent;
     }
-    return start_pid;
+    return 0;
 }
 
 }

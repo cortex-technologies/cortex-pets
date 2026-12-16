@@ -2,6 +2,10 @@ add_executable(test_text text_test.cpp)
 target_link_libraries(test_text PRIVATE pets_core)
 add_test(NAME text COMMAND test_text)
 
+add_executable(test_process process_test.cpp)
+target_link_libraries(test_process PRIVATE pets_core)
+add_test(NAME process COMMAND test_process)
+
 add_executable(test_setup setup_test.cpp)
 target_link_libraries(test_setup PRIVATE pets_core)
 add_test(NAME setup COMMAND test_setup)

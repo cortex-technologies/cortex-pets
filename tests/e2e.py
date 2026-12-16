@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 import json
 import os
+import shlex
 import shutil
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 CLI = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "cortex-pets"
@@ -32,6 +34,80 @@ def run_cli(args, env, input_text=None, timeout=8.0):
 
 def run_cli_bytes(args, env, input_bytes, timeout=8.0):
     return subprocess.run([CLI] + args, env=env, input=input_bytes, capture_output=True, timeout=timeout)
+
+
+def run_detached_shell(command, env, input_text, timeout=5.0):
+    script = (
+        "import os, subprocess, sys\n"
+        "if os.fork() != 0:\n"
+        "    os._exit(0)\n"
+        "os.setsid()\n"
+        "if os.fork() != 0:\n"
+        "    os._exit(0)\n"
+        "subprocess.run(['sh', '-c', sys.argv[1]], input=os.environ.get('CORTEX_PETS_HOOK', ''), "
+        "text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=os.environ)\n"
+    )
+    detached_env = dict(env)
+    detached_env["CORTEX_PETS_HOOK"] = input_text
+    return subprocess.run(["python3", "-c", script, command], env=detached_env, timeout=timeout)
+
+
+class CaptureServer:
+    def __init__(self, runtime):
+        directory = os.path.join(runtime, "cortex-pets")
+        os.makedirs(directory, exist_ok=True)
+        os.chmod(directory, 0o700)
+        self.path = os.path.join(directory, "socket")
+        if os.path.exists(self.path):
+            os.unlink(self.path)
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(self.path)
+        self.sock.listen(8)
+        self.sock.settimeout(3.0)
+        self.lines = []
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        try:
+            conn, _ = self.sock.accept()
+        except OSError:
+            return
+        conn.settimeout(2.0)
+        data = b""
+        try:
+            while b"\n" not in data:
+                chunk = conn.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+        except OSError:
+            pass
+        try:
+            conn.close()
+        except OSError:
+            pass
+        for line in data.decode(errors="replace").splitlines():
+            if line:
+                self.lines.append(json.loads(line))
+
+    def finish(self):
+        self.thread.join(timeout=3.0)
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+        try:
+            os.unlink(self.path)
+        except OSError:
+            pass
+        return self.lines
+
+
+def capture_server(runtime):
+    os.makedirs(runtime, exist_ok=True)
+    os.chmod(runtime, 0o700)
+    return CaptureServer(runtime)
 
 
 class LineConnection:
@@ -546,6 +622,61 @@ def main():
         assert snap["pets"]["claude"]["hidden"] == "no"
         rc = stop_daemon(stale_daemon)
         assert rc == 0, rc
+
+        runtime_zero = os.path.join(root, "runtime-notify-zero")
+        zero_env = dict(base_env)
+        zero_env["XDG_RUNTIME_DIR"] = runtime_zero
+        zero_env["PATH"] = os.path.dirname(CLI) + os.pathsep + zero_env.get("PATH", "")
+        zero_env.pop("CLAUDE_PID", None)
+        zero_env.pop("CLAUDE_CODE_ENTRYPOINT", None)
+        zero_server = capture_server(runtime_zero)
+        zero_hook = {
+            "session_id": "notify-zero",
+            "transcript_path": os.path.join(root, "notify-zero.jsonl"),
+            "cwd": os.path.join(root, "NotifyZero"),
+            "hook_event_name": "UserPromptSubmit",
+        }
+        result = run_detached_shell("cortex-pets notify claude 2>/dev/null || true", zero_env, json.dumps(zero_hook))
+        assert result.returncode == 0, result.returncode
+        zero_lines = zero_server.finish()
+        assert len(zero_lines) == 1, zero_lines
+        assert zero_lines[0]["pid"] == 0 and zero_lines[0]["event"] == "UserPromptSubmit", zero_lines
+
+        runtime_fake = os.path.join(root, "runtime-notify-fake")
+        fake_env = dict(zero_env)
+        fake_env["XDG_RUNTIME_DIR"] = runtime_fake
+        fake_server = capture_server(runtime_fake)
+        fake_bin = os.path.join(root, "fake-bin")
+        os.makedirs(fake_bin, exist_ok=True)
+        fake_claude = os.path.join(fake_bin, "claude")
+        shutil.copy2("/bin/sh", fake_claude)
+        os.chmod(fake_claude, 0o755)
+        fake_hook = {
+            "session_id": "notify-fake",
+            "transcript_path": os.path.join(root, "notify-fake.jsonl"),
+            "cwd": os.path.join(root, "NotifyFake"),
+            "hook_event_name": "UserPromptSubmit",
+        }
+        inner = shlex.quote(CLI) + " notify claude 2>/dev/null || true"
+        command = "sh -c " + shlex.quote(inner)
+        proc = subprocess.Popen(
+            [fake_claude, "-c", command],
+            env=fake_env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            out, err = proc.communicate(input=json.dumps(fake_hook), timeout=5.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5.0)
+            raise AssertionError("fake claude timed out")
+        assert proc.returncode == 0, (proc.returncode, out, err)
+        fake_lines = fake_server.finish()
+        assert len(fake_lines) == 1, fake_lines
+        assert fake_lines[0]["pid"] == proc.pid, (proc.pid, fake_lines)
 
         hanging_env = dict(off_env)
         hanging_env["XDG_RUNTIME_DIR"] = os.path.join(root, "runtime-hang")
