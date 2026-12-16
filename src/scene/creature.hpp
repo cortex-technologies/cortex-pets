@@ -37,6 +37,7 @@ public:
     bool leaving() const;
     bool gone() const;
     bool flipping() const;
+    double flip_progress() const;
     double face() const;
     double near() const;
     double phase() const;

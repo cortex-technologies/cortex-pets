@@ -208,6 +208,10 @@ bool Creature::flipping() const {
     return flip_ > 0;
 }
 
+double Creature::flip_progress() const {
+    return flip_;
+}
+
 double Creature::face() const {
     return face_;
 }
