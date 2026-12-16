@@ -12,6 +12,10 @@ set(WINDOW_SOURCES
     screenshots.cpp
     position_store.hpp
     position_store.cpp
+    screen_lock.hpp
+    screen_lock.cpp
+    daemon_client.hpp
+    daemon_client.cpp
 )
 
 add_library(pets_window STATIC ${WINDOW_SOURCES})
