@@ -20,3 +20,11 @@ add_test(NAME tracker COMMAND test_tracker)
 
 add_test(NAME e2e COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/e2e.py $<TARGET_FILE:cortex-pets>)
 set_tests_properties(e2e PROPERTIES TIMEOUT 120)
+
+find_program(NODE_EXECUTABLE node)
+if(NODE_EXECUTABLE)
+    add_test(NAME mod COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/mod_test.mjs)
+else()
+    add_test(NAME mod COMMAND python3 -c "import sys; sys.exit(77)")
+endif()
+set_tests_properties(mod PROPERTIES SKIP_RETURN_CODE 77)

@@ -7,12 +7,56 @@ export default function cortexPets(cmd: any) {
   let socket: any = null;
   let connecting = false;
   let failedAt = 0;
+  let pending = 0;
+  const waiters: any[] = [];
   const queue: string[] = [];
   const maxQueue = 256;
 
   function socketPath(): string {
     const runtime = process.env.XDG_RUNTIME_DIR || '/run/user/' + process.getuid();
     return runtime + '/cortex-pets/socket';
+  }
+
+  function resolveWaiters() {
+    const list = waiters.splice(0);
+    for (const waiter of list) {
+      clearTimeout(waiter.timer);
+      try {
+        waiter.resolve();
+      } catch (e) {}
+    }
+  }
+
+  function maybeResolve() {
+    if (pending <= 0) resolveWaiters();
+  }
+
+  function releaseSocket(s: any) {
+    if (socket === s && pending <= 0) {
+      try {
+        s.unref();
+      } catch (e) {}
+    }
+  }
+
+  function waitForFlush(): Promise<void> {
+    if (pending <= 0) return Promise.resolve();
+    if (!socket && failedAt) return Promise.resolve();
+    return new Promise((resolve) => {
+      const entry: any = { timer: null, done: false };
+      entry.resolve = () => {
+        if (entry.done) return;
+        entry.done = true;
+        clearTimeout(entry.timer);
+        resolve();
+      };
+      entry.timer = setTimeout(() => {
+        const index = waiters.indexOf(entry);
+        if (index >= 0) waiters.splice(index, 1);
+        entry.resolve();
+      }, 300);
+      waiters.push(entry);
+    });
   }
 
   function detach(s: any) {
@@ -28,19 +72,31 @@ export default function cortexPets(cmd: any) {
   function fail(s: any) {
     failedAt = Date.now();
     detach(s);
+    resolveWaiters();
+  }
+
+  function writeLine(s: any, line: string) {
+    try {
+      s.write(line, (err: any) => {
+        if (err) {
+          fail(s);
+          return;
+        }
+        if (pending > 0) pending -= 1;
+        maybeResolve();
+        releaseSocket(s);
+      });
+    } catch (e) {
+      fail(s);
+    }
   }
 
   function flush(s: any) {
     if (!s || s !== socket || s.connecting || s.destroyed) return;
     while (queue.length > 0) {
-      const line = queue[0];
-      try {
-        s.write(line);
-      } catch (e) {
-        fail(s);
-        return;
-      }
-      queue.shift();
+      const line = queue.shift();
+      if (!line) break;
+      writeLine(s, line);
     }
   }
 
@@ -51,14 +107,15 @@ export default function cortexPets(cmd: any) {
     let s: any;
     try {
       s = new net.Socket();
-      s.unref();
       socket = s;
       connecting = true;
+      if (pending <= 0) s.unref();
       s.on('connect', () => {
         if (socket !== s) return;
         connecting = false;
         failedAt = 0;
         flush(s);
+        releaseSocket(s);
       });
       s.on('error', () => {
         fail(s);
@@ -67,6 +124,8 @@ export default function cortexPets(cmd: any) {
         if (socket === s) {
           socket = null;
           connecting = false;
+          resolveWaiters();
+          maybeResolve();
         }
       });
       s.connect(socketPath());
@@ -74,6 +133,7 @@ export default function cortexPets(cmd: any) {
       connecting = false;
       if (s) detach(s);
       failedAt = Date.now();
+      resolveWaiters();
     }
   }
 
@@ -88,19 +148,18 @@ export default function cortexPets(cmd: any) {
       for (const key of Object.keys(fields)) message[key] = fields[key];
       const line = JSON.stringify(message) + '\n';
       if (socket && !connecting && socket.writable && !socket.destroyed) {
-        try {
-          socket.write(line);
-        } catch (e) {
-          if (queue.length >= maxQueue) queue.shift();
-          queue.push(line);
-          fail(socket);
-          return;
-        }
+        pending += 1;
+        writeLine(socket, line);
       } else {
-        if (queue.length >= maxQueue) queue.shift();
+        if (queue.length >= maxQueue) {
+          queue.shift();
+          if (pending > 0) pending -= 1;
+        }
         queue.push(line);
+        pending += 1;
       }
       ensureSocket();
+      maybeResolve();
     } catch (e) {}
   }
 
@@ -171,11 +230,21 @@ export default function cortexPets(cmd: any) {
       }
       send(fields);
     } catch (e) {}
+    return waitForFlush();
   });
 
   cmd.on('session_shutdown', () => {
     try {
       send({ event: 'session_end' });
     } catch (e) {}
+    return waitForFlush();
   });
+
+  if (cmd && typeof cmd.hooks === 'function') {
+    try {
+      cmd.hooks({
+        onSessionEnd: () => Promise.resolve().then(() => waitForFlush()),
+      });
+    } catch (e) {}
+  }
 }
