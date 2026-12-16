@@ -20,3 +20,16 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+## Git: trunk based
+
+`main` is the trunk and must always build and pass its tests.
+
+- Commit as you go, in small steps. One commit is one finished idea: a module with its tests, one fix, one config file. Never collect a whole job into one commit.
+- Before each commit: build, run the tests, read `git diff --cached --stat`. Stage files by name, never `git add -A` or `git add .`.
+- Push to `origin main` after every one or a few commits. Run `git pull --rebase` first. Never force-push, never rewrite pushed commits.
+- Work that can't be finished in small safe steps goes on a short-lived branch, merged by rebase within a day or two.
+- Subject line: imperative, at most 72 characters, says what changes ("Read subagents from Claude transcripts"). A body only when the reason isn't obvious.
+- Never commit secrets, tokens, `.env` files, real transcripts, personal paths or session data. Test fixtures are invented.
+- Never commit build output, packages, archives or downloads. A file over 500 KB needs a good reason and the owner's approval.
+- If something sensitive was committed, stop and report it. Don't push.
