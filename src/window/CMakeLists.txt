@@ -4,6 +4,8 @@ set(WINDOW_SOURCES
     creature_painter.cpp
     scene_painter.hpp
     scene_painter.cpp
+    card_painter.hpp
+    card_painter.cpp
 )
 
 add_library(pets_window STATIC ${WINDOW_SOURCES})
