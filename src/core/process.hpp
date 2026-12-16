@@ -14,4 +14,4 @@ bool process_name_contains(int pid, const std::string& needle);
 bool process_alive_with_start(int pid, uint64_t start_time);
 int find_claude_pid(int start_pid);
 
-}
+} // namespace pets

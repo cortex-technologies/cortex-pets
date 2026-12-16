@@ -10,4 +10,4 @@ std::filesystem::path state_file();
 std::filesystem::path claude_config_dir();
 std::filesystem::path mods_dir();
 
-}
+} // namespace pets

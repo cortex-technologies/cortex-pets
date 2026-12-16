@@ -14,52 +14,52 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 find_package(nlohmann_json 3.2.0 REQUIRED)
 
 configure_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/version.hpp.in"
-  "${CMAKE_CURRENT_BINARY_DIR}/generated/cortex_pets_version.hpp"
-  @ONLY
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/version.hpp.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/cortex_pets_version.hpp"
+    @ONLY
 )
 
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mods/cortex-pets.ts" CORTEX_PETS_MOD_CONTENT)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/cortex-pets.ts")
 configure_file(
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_data.cpp.in"
-  "${CMAKE_CURRENT_BINARY_DIR}/generated/mod_data.cpp"
-  @ONLY
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_data.cpp.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/mod_data.cpp"
+    @ONLY
 )
 
-add_library(pets_core STATIC
-  src/core/paths.cpp
-  src/core/process.cpp
-  src/core/text.cpp
-  src/core/session.cpp
-  src/core/claude_transcript.cpp
-  src/core/tracker.cpp
-  src/core/store.cpp
-  src/core/setup.cpp
-  src/core/socket.cpp
-  "${CMAKE_CURRENT_BINARY_DIR}/generated/mod_data.cpp"
+add_library(
+    pets_core
+    STATIC
+    src/core/paths.cpp
+    src/core/process.cpp
+    src/core/text.cpp
+    src/core/session.cpp
+    src/core/claude_transcript.cpp
+    src/core/tracker.cpp
+    src/core/store.cpp
+    src/core/setup.cpp
+    src/core/socket.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/mod_data.cpp"
 )
-target_include_directories(pets_core PUBLIC
-  "${CMAKE_CURRENT_SOURCE_DIR}/src"
-  "${CMAKE_CURRENT_BINARY_DIR}/generated"
-)
+target_include_directories(pets_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(pets_core PUBLIC nlohmann_json::nlohmann_json)
 
-add_executable(cortex-pets
-  src/cli/main.cpp
-  src/cli/notify.cpp
-  src/cli/daemon.cpp
-  src/cli/service.cpp
-  src/cli/setup_cmd.cpp
+add_executable(
+    cortex-pets
+    src/cli/main.cpp
+    src/cli/notify.cpp
+    src/cli/daemon.cpp
+    src/cli/service.cpp
+    src/cli/setup_cmd.cpp
 )
 target_link_libraries(cortex-pets PRIVATE pets_core)
 
 install(TARGETS cortex-pets RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/window/CMakeLists.txt")
-  add_subdirectory(src/window)
+    add_subdirectory(src/window)
 endif()
 
 if(BUILD_TESTING)
-  add_subdirectory(tests)
+    add_subdirectory(tests)
 endif()

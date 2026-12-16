@@ -27,13 +27,11 @@ def wait_for(predicate, timeout=5.0, interval=0.05, message="condition"):
 
 
 def run_cli(args, env, input_text=None, timeout=8.0):
-    return subprocess.run([CLI] + args, env=env, input=input_text, text=True,
-                          capture_output=True, timeout=timeout)
+    return subprocess.run([CLI] + args, env=env, input=input_text, text=True, capture_output=True, timeout=timeout)
 
 
 def run_cli_bytes(args, env, input_bytes, timeout=8.0):
-    return subprocess.run([CLI] + args, env=env, input=input_bytes,
-                          capture_output=True, timeout=timeout)
+    return subprocess.run([CLI] + args, env=env, input=input_bytes, capture_output=True, timeout=timeout)
 
 
 class LineConnection:
@@ -103,15 +101,17 @@ def main():
     os.chmod(fake_window, 0o755)
 
     base_env = os.environ.copy()
-    base_env.update({
-        "HOME": os.path.join(root, "home"),
-        "XDG_RUNTIME_DIR": os.path.join(root, "runtime"),
-        "XDG_STATE_HOME": os.path.join(root, "state"),
-        "CLAUDE_CONFIG_DIR": os.path.join(root, "claude"),
-        "CORTEX_PETS_WINDOW": fake_window,
-        "FAKE_WINDOW_LOG": window_log,
-        "DISPLAY": "",
-    })
+    base_env.update(
+        {
+            "HOME": os.path.join(root, "home"),
+            "XDG_RUNTIME_DIR": os.path.join(root, "runtime"),
+            "XDG_STATE_HOME": os.path.join(root, "state"),
+            "CLAUDE_CONFIG_DIR": os.path.join(root, "claude"),
+            "CORTEX_PETS_WINDOW": fake_window,
+            "FAKE_WINDOW_LOG": window_log,
+            "DISPLAY": "",
+        }
+    )
     base_env.pop("WAYLAND_DISPLAY", None)
     base_env.pop("CLAUDE_PID", None)
     base_env.pop("CLAUDE_CODE_ENTRYPOINT", None)
@@ -180,9 +180,17 @@ def main():
         }
         result = notify(base_env, hook)
         assert result.returncode == 0 and result.stdout == "" and result.stderr == "", (
-            result.returncode, result.stdout, result.stderr)
-        snapshot = wait_for(lambda: (lambda s: s if s and any(x["id"] == "claude-s1" for x in s["sessions"]) else None)(status_json(base_env)),
-                            timeout=3.0, message="claude session")
+            result.returncode,
+            result.stdout,
+            result.stderr,
+        )
+        snapshot = wait_for(
+            lambda: (lambda s: s if s and any(x["id"] == "claude-s1" for x in s["sessions"]) else None)(
+                status_json(base_env)
+            ),
+            timeout=3.0,
+            message="claude session",
+        )
         assert snapshot["version"] == "0.1.0"
         session = [x for x in snapshot["sessions"] if x["id"] == "claude-s1"][0]
         assert session["pet"] == "claude" and session["state"] == "working"
@@ -197,12 +205,15 @@ def main():
 
         sdk_env = dict(base_env)
         sdk_env["CLAUDE_CODE_ENTRYPOINT"] = "sdk"
-        result = notify(sdk_env, {
-            "session_id": "sdk-session",
-            "transcript_path": transcript,
-            "cwd": root,
-            "hook_event_name": "UserPromptSubmit",
-        })
+        result = notify(
+            sdk_env,
+            {
+                "session_id": "sdk-session",
+                "transcript_path": transcript,
+                "cwd": root,
+                "hook_event_name": "UserPromptSubmit",
+            },
+        )
         assert result.returncode == 0 and result.stdout == "" and result.stderr == ""
         time.sleep(0.3)
         assert all(x["id"] != "sdk-session" for x in status_json(base_env)["sessions"])
@@ -218,18 +229,41 @@ def main():
         assert any(x["id"] == "claude-s1" for x in initial["sessions"])
 
         writer = LineConnection(socket_path)
-        writer.send_json({"source": "cmd", "event": "run_start", "session": "cmd-1",
-                          "pid": os.getpid(), "cwd": os.path.join(root, "CmdProj")})
+        writer.send_json(
+            {
+                "source": "cmd",
+                "event": "run_start",
+                "session": "cmd-1",
+                "pid": os.getpid(),
+                "cwd": os.path.join(root, "CmdProj"),
+            }
+        )
         snap = json.loads(subscriber.read_line())
         cmd_session = [x for x in snap["sessions"] if x["id"] == "cmd-1"]
         assert cmd_session and cmd_session[0]["pet"] == "cmd" and cmd_session[0]["state"] == "working"
-        writer.send_json({"source": "cmd", "event": "model", "session": "cmd-1",
-                          "pid": os.getpid(), "cwd": root, "model": "deepseek/deepseek-v4.1-flash"})
+        writer.send_json(
+            {
+                "source": "cmd",
+                "event": "model",
+                "session": "cmd-1",
+                "pid": os.getpid(),
+                "cwd": root,
+                "model": "deepseek/deepseek-v4.1-flash",
+            }
+        )
         snap = json.loads(subscriber.read_line())
         cmd_session = [x for x in snap["sessions"] if x["id"] == "cmd-1"][0]
         assert cmd_session["model"] == "deepseek-v4.1-flash"
-        writer.send_json({"source": "cmd", "event": "model", "session": "cmd-1",
-                          "pid": os.getpid(), "cwd": root, "model": "deepseek/deepseek-v4.1-flash"})
+        writer.send_json(
+            {
+                "source": "cmd",
+                "event": "model",
+                "session": "cmd-1",
+                "pid": os.getpid(),
+                "cwd": root,
+                "model": "deepseek/deepseek-v4.1-flash",
+            }
+        )
         timed_out = False
         try:
             subscriber.read_line(timeout=0.4)
@@ -238,12 +272,15 @@ def main():
         assert timed_out, "duplicate event produced a snapshot"
         writer.close()
 
-        result = notify(base_env, {
-            "session_id": "claude-s1",
-            "transcript_path": transcript,
-            "cwd": os.path.join(root, "Mapping"),
-            "hook_event_name": "Stop",
-        })
+        result = notify(
+            base_env,
+            {
+                "session_id": "claude-s1",
+                "transcript_path": transcript,
+                "cwd": os.path.join(root, "Mapping"),
+                "hook_event_name": "Stop",
+            },
+        )
         assert result.returncode == 0
         snap = json.loads(subscriber.read_line())
         session = [x for x in snap["sessions"] if x["id"] == "claude-s1"][0]
@@ -254,20 +291,28 @@ def main():
         children.append(sleeper)
         crash_env = dict(base_env)
         crash_env["CLAUDE_PID"] = str(sleeper.pid)
-        result = notify(crash_env, {
-            "session_id": "crash",
-            "transcript_path": os.path.join(root, "crash.jsonl"),
-            "cwd": os.path.join(root, "Crash"),
-            "hook_event_name": "UserPromptSubmit",
-        })
+        result = notify(
+            crash_env,
+            {
+                "session_id": "crash",
+                "transcript_path": os.path.join(root, "crash.jsonl"),
+                "cwd": os.path.join(root, "Crash"),
+                "hook_event_name": "UserPromptSubmit",
+            },
+        )
         assert result.returncode == 0
-        wait_for(lambda: any(x["id"] == "crash" for x in status_json(base_env)["sessions"]),
-                 timeout=3.0, message="crash session")
+        wait_for(
+            lambda: any(x["id"] == "crash" for x in status_json(base_env)["sessions"]),
+            timeout=3.0,
+            message="crash session",
+        )
         sleeper.kill()
         sleeper.wait(timeout=3.0)
-        wait_for(lambda: any(x["id"] == "crash" and x["state"] == "failed"
-                             for x in status_json(base_env)["sessions"]),
-                 timeout=4.0, message="crash failure")
+        wait_for(
+            lambda: any(x["id"] == "crash" and x["state"] == "failed" for x in status_json(base_env)["sessions"]),
+            timeout=4.0,
+            message="crash failure",
+        )
 
         result = run_cli(["hide", "cmd"], base_env)
         assert result.returncode == 0
@@ -288,11 +333,22 @@ def main():
         previous = [x for x in snap["sessions"] if x["id"] == "claude-s1"][0]
         result = notify(base_env, hook)
         assert result.returncode == 0
-        wait_for(lambda: len([line for line in window_lines() if line.startswith("start ")]) > first_starts,
-                 timeout=3.0, message="window restart on prompt")
-        snap = wait_for(lambda: (lambda s: s if s and any(x["id"] == "claude-s1" and x["started"] > previous["started"]
-                                                          for x in s["sessions"]) else None)(status_json(base_env)),
-                        timeout=3.0, message="reused session prompt")
+        wait_for(
+            lambda: len([line for line in window_lines() if line.startswith("start ")]) > first_starts,
+            timeout=3.0,
+            message="window restart on prompt",
+        )
+        snap = wait_for(
+            lambda: (
+                lambda s: (
+                    s
+                    if s and any(x["id"] == "claude-s1" and x["started"] > previous["started"] for x in s["sessions"])
+                    else None
+                )
+            )(status_json(base_env)),
+            timeout=3.0,
+            message="reused session prompt",
+        )
         session = [x for x in snap["sessions"] if x["id"] == "claude-s1"][0]
         assert session["steps"] == 0 and session["ended"] == 0 and session["state"] == "working"
         assert snap["pets"]["claude"]["hidden"] == "no"
@@ -304,18 +360,40 @@ def main():
         assert snap["pets"]["cmd"]["hidden"] == "no" and snap["pets"]["claude"]["hidden"] == "no"
 
         slow_writer = LineConnection(socket_path, timeout=30.0)
-        slow_writer.send_json({"source": "cmd", "event": "run_start", "session": "slow",
-                               "pid": os.getpid(), "cwd": os.path.join(root, "Slow")})
+        slow_writer.send_json(
+            {
+                "source": "cmd",
+                "event": "run_start",
+                "session": "slow",
+                "pid": os.getpid(),
+                "cwd": os.path.join(root, "Slow"),
+            }
+        )
         slow = LineConnection(socket_path, timeout=2.0)
         slow.send_json({"command": "subscribe"})
         payload = []
         for index in range(5000):
-            payload.append(json.dumps({"source": "cmd", "event": "tool", "session": "slow",
-                                       "pid": os.getpid(), "cwd": root, "tool": "shell_command"}))
+            payload.append(
+                json.dumps(
+                    {
+                        "source": "cmd",
+                        "event": "tool",
+                        "session": "slow",
+                        "pid": os.getpid(),
+                        "cwd": root,
+                        "tool": "shell_command",
+                    }
+                )
+            )
         slow_writer.send_raw(("\n".join(payload) + "\n").encode())
         slow_writer.close()
-        wait_for(lambda: (lambda s: any(x["id"] == "slow" and x["steps"] == 5000 for x in s["sessions"]))(
-            status_json(base_env)), timeout=30.0, message="slow session steps")
+        wait_for(
+            lambda: (lambda s: any(x["id"] == "slow" and x["steps"] == 5000 for x in s["sessions"]))(
+                status_json(base_env)
+            ),
+            timeout=30.0,
+            message="slow session steps",
+        )
         closed = False
         try:
             slow.sock.settimeout(2.0)
@@ -339,19 +417,28 @@ def main():
         assert result.returncode == 0
         snap = status_json(base_env)
         assert snap["pets"]["claude"]["hidden"] == "always" and snap["pets"]["cmd"]["hidden"] == "always"
-        wait_for(lambda: sum(1 for line in window_lines() if line.startswith("term ")) > terms_before,
-                 timeout=3.0, message="window hidden")
+        wait_for(
+            lambda: sum(1 for line in window_lines() if line.startswith("term ")) > terms_before,
+            timeout=3.0,
+            message="window hidden",
+        )
 
         terms_before = sum(1 for line in window_lines() if line.startswith("term "))
         starts_before = sum(1 for line in window_lines() if line.startswith("start "))
         result = run_cli(["show"], base_env)
         assert result.returncode == 0
-        wait_for(lambda: sum(1 for line in window_lines() if line.startswith("start ")) > starts_before,
-                 timeout=3.0, message="window shown")
+        wait_for(
+            lambda: sum(1 for line in window_lines() if line.startswith("start ")) > starts_before,
+            timeout=3.0,
+            message="window shown",
+        )
         rc = stop_daemon(daemon)
         assert rc == 0, rc
-        wait_for(lambda: sum(1 for line in window_lines() if line.startswith("term ")) > terms_before,
-                 timeout=3.0, message="window terminated at shutdown")
+        wait_for(
+            lambda: sum(1 for line in window_lines() if line.startswith("term ")) > terms_before,
+            timeout=3.0,
+            message="window terminated at shutdown",
+        )
 
         starts_before_restart = sum(1 for line in window_lines() if line.startswith("start "))
         daemon = start_daemon(base_env)
@@ -359,8 +446,11 @@ def main():
         assert snap["sessions"] == []
         assert snap["pets"]["claude"]["seen"] is True
         assert snap["pets"]["claude"]["hidden"] == "no"
-        wait_for(lambda: sum(1 for line in window_lines() if line.startswith("start ")) > starts_before_restart,
-                 timeout=3.0, message="window on restart")
+        wait_for(
+            lambda: sum(1 for line in window_lines() if line.startswith("start ")) > starts_before_restart,
+            timeout=3.0,
+            message="window on restart",
+        )
 
         result = run_cli(["hide"], base_env)
         assert result.returncode == 0
@@ -376,8 +466,11 @@ def main():
         assert sum(1 for line in window_lines() if line.startswith("start ")) == starts_before_hidden
         result = run_cli(["show"], base_env)
         assert result.returncode == 0
-        wait_for(lambda: sum(1 for line in window_lines() if line.startswith("start ")) > starts_before_hidden,
-                 timeout=3.0, message="window after show")
+        wait_for(
+            lambda: sum(1 for line in window_lines() if line.startswith("start ")) > starts_before_hidden,
+            timeout=3.0,
+            message="window after show",
+        )
 
         second = run_cli(["daemon"], base_env, timeout=5.0)
         assert second.returncode == 1, (second.returncode, second.stdout, second.stderr)
@@ -406,8 +499,9 @@ def main():
         assert result.returncode == 0 and "Usage: cortex-pets show [pet]" in result.stdout
         result = run_cli(["help", "status"], off_env)
         assert result.returncode == 0 and "Usage: cortex-pets status" in result.stdout
-        result = subprocess.run([CLI, "setup"], env=off_env, stdin=subprocess.DEVNULL,
-                                text=True, capture_output=True, timeout=5.0)
+        result = subprocess.run(
+            [CLI, "setup"], env=off_env, stdin=subprocess.DEVNULL, text=True, capture_output=True, timeout=5.0
+        )
         assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
         result = run_cli(["setup", "codex"], off_env)
         assert result.returncode == 1 and "coming soon" in result.stderr
@@ -498,8 +592,11 @@ def start_daemon_with(env, log_path, path_override):
     log_handle = open(log_path, "ab")
     proc = subprocess.Popen([CLI, "daemon"], env=env, stdout=log_handle, stderr=log_handle)
     wait_for(lambda: os.path.exists(path_override), timeout=5.0, message="stale daemon socket")
-    wait_for(lambda: run_cli(["status", "--json"], env, timeout=5.0).returncode == 0,
-             timeout=5.0, message="stale daemon status")
+    wait_for(
+        lambda: run_cli(["status", "--json"], env, timeout=5.0).returncode == 0,
+        timeout=5.0,
+        message="stale daemon status",
+    )
     return proc
 
 

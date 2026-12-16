@@ -11,7 +11,7 @@ export default function cortexPets(cmd: any) {
   const maxQueue = 256;
 
   function socketPath(): string {
-    const runtime = process.env.XDG_RUNTIME_DIR || ('/run/user/' + process.getuid());
+    const runtime = process.env.XDG_RUNTIME_DIR || '/run/user/' + process.getuid();
     return runtime + '/cortex-pets/socket';
   }
 
@@ -22,8 +22,7 @@ export default function cortexPets(cmd: any) {
     }
     try {
       s.destroy();
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   function fail(s: any) {
@@ -102,8 +101,7 @@ export default function cortexPets(cmd: any) {
         queue.push(line);
       }
       ensureSocket();
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   cmd.on('run_start', (event: any) => {
@@ -111,8 +109,7 @@ export default function cortexPets(cmd: any) {
       sessionId = String(event && event.sessionId ? event.sessionId : '');
       lastModel = '';
       send({ event: 'run_start' });
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 
   cmd.on('model_request_start', (event: any) => {
@@ -121,8 +118,7 @@ export default function cortexPets(cmd: any) {
       if (!model || model === lastModel) return;
       lastModel = model;
       send({ event: 'model', model });
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 
   cmd.on('tool_queued', (event: any) => {
@@ -137,8 +133,7 @@ export default function cortexPets(cmd: any) {
       if (file) fields.file = file;
       if (note) fields.note = note;
       send(fields);
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 
   cmd.on('subagent_start', (event: any) => {
@@ -146,8 +141,7 @@ export default function cortexPets(cmd: any) {
       const helper = String(event && event.toolCallId ? event.toolCallId : '');
       if (!helper) return;
       send({ event: 'helper_start', helper });
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 
   cmd.on('subagent_progress', (event: any) => {
@@ -156,8 +150,7 @@ export default function cortexPets(cmd: any) {
       if (!helper) return;
       const tool = typeof event.toolName === 'string' ? event.toolName : '';
       send({ event: 'helper_tool', helper, tool });
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 
   cmd.on('subagent_stop', (event: any) => {
@@ -165,8 +158,7 @@ export default function cortexPets(cmd: any) {
       const helper = String(event && event.toolCallId ? event.toolCallId : '');
       if (!helper) return;
       send({ event: 'helper_stop', helper });
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 
   cmd.on('run_end', (event: any) => {
@@ -178,14 +170,12 @@ export default function cortexPets(cmd: any) {
         fields.text = Array.from(result.finalText).slice(0, 600).join('');
       }
       send(fields);
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 
   cmd.on('session_shutdown', () => {
     try {
       send({ event: 'session_end' });
-    } catch (e) {
-    }
+    } catch (e) {}
   });
 }

@@ -1,5 +1,5 @@
 #include "core/mod_source.hpp"
 
 std::string_view cortex_pets_mod_source() {
-  return R"CORTEXMOD(@CORTEX_PETS_MOD_CONTENT@)CORTEXMOD";
+    return R"CORTEXMOD(@CORTEX_PETS_MOD_CONTENT@)CORTEXMOD";
 }
