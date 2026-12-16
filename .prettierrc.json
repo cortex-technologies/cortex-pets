@@ -1,0 +1,17 @@
+{
+  "singleQuote": true,
+  "printWidth": 120,
+  "tabWidth": 2,
+  "useTabs": false,
+  "endOfLine": "lf",
+  "semi": true,
+  "trailingComma": "all",
+  "overrides": [
+    {
+      "files": [".clang-format", ".gersemirc", ".yamllint"],
+      "options": {
+        "parser": "yaml"
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+line_length: 120
+indent: 4
+list_expansion: favour-inlining
+sort_order: case-sensitive
