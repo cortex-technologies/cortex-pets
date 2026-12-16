@@ -1,11 +1,11 @@
 #include "core/claude_transcript.hpp"
 
+#include "core/files.hpp"
 #include "core/text.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
-#include <sstream>
 
 #include <sys/stat.h>
 
@@ -26,12 +26,8 @@ double mtime_seconds(const struct stat& info) {
 }
 
 std::string read_small_file(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return {};
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    return ss.str();
+    std::optional<std::string> content = read_file(path);
+    return content ? *content : std::string();
 }
 
 std::string ascii_lower(std::string value) {

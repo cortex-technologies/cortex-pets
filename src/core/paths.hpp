@@ -1,7 +1,10 @@
 #pragma once
 #include <filesystem>
+#include <string>
 
 namespace pets {
+
+std::string env_or_empty(const char* name);
 
 std::filesystem::path home_dir();
 std::filesystem::path runtime_dir();

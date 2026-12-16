@@ -8,17 +8,13 @@
 
 namespace pets {
 
-namespace {
-
-std::string env_value(const char* name) {
+std::string env_or_empty(const char* name) {
     const char* value = std::getenv(name);
     return value && value[0] ? std::string(value) : std::string();
 }
 
-}
-
 std::filesystem::path home_dir() {
-    std::string home = env_value("HOME");
+    std::string home = env_or_empty("HOME");
     if (!home.empty())
         return std::filesystem::path(home);
     struct passwd* pw = getpwuid(getuid());
@@ -28,7 +24,7 @@ std::filesystem::path home_dir() {
 }
 
 std::filesystem::path runtime_dir() {
-    std::string runtime = env_value("XDG_RUNTIME_DIR");
+    std::string runtime = env_or_empty("XDG_RUNTIME_DIR");
     if (!runtime.empty())
         return std::filesystem::path(runtime);
     return std::filesystem::path("/run/user") / std::to_string(getuid());
@@ -39,14 +35,14 @@ std::filesystem::path socket_path() {
 }
 
 std::filesystem::path state_file() {
-    std::filesystem::path base = env_value("XDG_STATE_HOME");
+    std::filesystem::path base = env_or_empty("XDG_STATE_HOME");
     if (base.empty())
         base = home_dir() / ".local" / "state";
     return base / "cortex-pets" / "state.json";
 }
 
 std::filesystem::path claude_config_dir() {
-    std::string config = env_value("CLAUDE_CONFIG_DIR");
+    std::string config = env_or_empty("CLAUDE_CONFIG_DIR");
     if (!config.empty())
         return std::filesystem::path(config);
     return home_dir() / ".claude";

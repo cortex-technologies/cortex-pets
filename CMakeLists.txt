@@ -31,6 +31,7 @@ add_library(
     pets_core
     STATIC
     src/core/paths.cpp
+    src/core/files.cpp
     src/core/process.cpp
     src/core/text.cpp
     src/core/session.cpp

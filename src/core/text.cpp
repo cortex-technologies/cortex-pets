@@ -7,6 +7,15 @@
 
 namespace pets {
 
+std::string trim(const std::string& value) {
+    const char* ws = " \t\n\r\f\v";
+    std::size_t begin = value.find_first_not_of(ws);
+    if (begin == std::string::npos)
+        return {};
+    std::size_t end = value.find_last_not_of(ws);
+    return value.substr(begin, end - begin + 1);
+}
+
 namespace {
 
 std::string ascii_lower(std::string value) {
@@ -19,15 +28,6 @@ std::string ascii_upper_first(std::string value) {
     if (!value.empty())
         value[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(value[0])));
     return value;
-}
-
-std::string trim_ascii(const std::string& value) {
-    const char* ws = " \t\n\r\f\v";
-    std::size_t begin = value.find_first_not_of(ws);
-    if (begin == std::string::npos)
-        return {};
-    std::size_t end = value.find_last_not_of(ws);
-    return value.substr(begin, end - begin + 1);
 }
 
 std::size_t utf8_char_length(unsigned char c) {
@@ -163,10 +163,10 @@ std::string describe_tool(const std::string& tool, const std::string& file, cons
                 name = std::filesystem::path(file).filename().string();
             if (name.empty())
                 return entry[1];
-            return trim_ascii(std::string(entry[1]) + " " + name);
+            return trim(std::string(entry[1]) + " " + name);
         }
     }
-    if (!trim_ascii(note).empty())
+    if (!trim(note).empty())
         return short_text(note, 80);
     if (key == "shell_command" || key == "bash")
         return "Running a command";

@@ -1,22 +1,19 @@
 #include "core/setup.hpp"
 
+#include "core/files.hpp"
 #include "core/mod_source.hpp"
 #include "core/paths.hpp"
 
-#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
+#include <optional>
 #include <string>
 #include <vector>
 
-#include <fcntl.h>
 #include <nlohmann/json.hpp>
 #include <sys/stat.h>
-#include <unistd.h>
 
 namespace pets {
 
@@ -48,59 +45,6 @@ std::filesystem::path resolve_target(const std::filesystem::path& path) {
     return current.lexically_normal();
 }
 
-bool read_file_bytes(const std::filesystem::path& path, std::string& out) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
-        return false;
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    out = ss.str();
-    return true;
-}
-
-bool write_all(int fd, const std::string& content) {
-    std::size_t offset = 0;
-    while (offset < content.size()) {
-        ssize_t written = ::write(fd, content.data() + offset, content.size() - offset);
-        if (written < 0) {
-            if (errno == EINTR)
-                continue;
-            return false;
-        }
-        offset += static_cast<std::size_t>(written);
-    }
-    return true;
-}
-
-bool atomic_write(const std::filesystem::path& path, const std::string& content, mode_t mode) {
-    std::error_code ec;
-    std::filesystem::create_directories(path.parent_path(), ec);
-    if (ec)
-        return false;
-    static int counter = 0;
-    ++counter;
-    std::filesystem::path temp = path;
-    temp += ".tmp." + std::to_string(static_cast<long>(::getpid())) + "." + std::to_string(counter);
-    int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
-    if (fd < 0)
-        return false;
-    bool ok = write_all(fd, content);
-    if (ok)
-        ok = ::fchmod(fd, mode) == 0;
-    if (ok)
-        ok = ::fsync(fd) == 0;
-    ::close(fd);
-    if (!ok) {
-        ::unlink(temp.c_str());
-        return false;
-    }
-    if (::rename(temp.c_str(), path.c_str()) != 0) {
-        ::unlink(temp.c_str());
-        return false;
-    }
-    return true;
-}
-
 std::string timestamp_name() {
     std::time_t now = std::time(nullptr);
     struct tm parts {};
@@ -113,7 +57,7 @@ std::string timestamp_name() {
 bool write_backup(const std::filesystem::path& target, const std::string& original, mode_t mode) {
     std::filesystem::path backup = target;
     backup += ".cortex-pets-" + timestamp_name();
-    return atomic_write(backup, original, mode);
+    return write_file_atomic(backup, original, mode);
 }
 
 bool contains_marker(const nlohmann::ordered_json& object) {
@@ -145,24 +89,7 @@ nlohmann::ordered_json hook_entry() {
     return entry;
 }
 
-bool validate_hooks_for_add(const nlohmann::ordered_json& root, std::string& error) {
-    if (!root.contains("hooks"))
-        return true;
-    if (!root["hooks"].is_object()) {
-        error = "settings.json: \"hooks\" is not an object";
-        return false;
-    }
-    const auto& hooks = root["hooks"];
-    for (const char* event : kEvents) {
-        if (hooks.contains(event) && !hooks[event].is_array()) {
-            error = std::string("settings.json: hooks.") + event + " is not an array";
-            return false;
-        }
-    }
-    return true;
-}
-
-bool validate_hooks_for_remove(const nlohmann::ordered_json& root, std::string& error) {
+bool validate_hooks(const nlohmann::ordered_json& root, std::string& error) {
     if (!root.contains("hooks"))
         return true;
     if (!root["hooks"].is_object()) {
@@ -198,10 +125,12 @@ bool load_claude_file(const std::filesystem::path& requested, ClaudeFile& file, 
             return false;
         }
         file.mode = static_cast<mode_t>(info.st_mode & 07777);
-        if (!read_file_bytes(file.target, file.original)) {
+        std::optional<std::string> content = read_file(file.target);
+        if (!content) {
             error = "cannot read " + file.target.string();
             return false;
         }
+        file.original = std::move(*content);
         nlohmann::ordered_json parsed;
         try {
             parsed = nlohmann::ordered_json::parse(file.original, nullptr, false);
@@ -228,7 +157,7 @@ bool write_claude_file(const ClaudeFile& file, const nlohmann::ordered_json& roo
             return false;
         }
     }
-    if (!atomic_write(file.target, content, file.mode)) {
+    if (!write_file_atomic(file.target, content, file.mode)) {
         error = "cannot write " + file.target.string();
         return false;
     }
@@ -246,7 +175,7 @@ SetupResult claude_add() {
         result.message = error;
         return result;
     }
-    if (!validate_hooks_for_add(file.root, error)) {
+    if (!validate_hooks(file.root, error)) {
         result.ok = false;
         result.message = error;
         return result;
@@ -304,7 +233,7 @@ SetupResult claude_remove() {
         result.outcome = SetupOutcome::Unchanged;
         return result;
     }
-    if (!validate_hooks_for_remove(file.root, error)) {
+    if (!validate_hooks(file.root, error)) {
         result.ok = false;
         result.message = error;
         return result;
@@ -386,13 +315,13 @@ SetupResult cmd_add() {
         struct stat info {};
         if (::stat(target.c_str(), &info) == 0)
             mode = static_cast<mode_t>(info.st_mode & 07777);
-        std::string existing;
-        if (read_file_bytes(target, existing) && existing == content) {
+        std::optional<std::string> existing = read_file(target);
+        if (existing && *existing == content) {
             result.outcome = SetupOutcome::Unchanged;
             return result;
         }
     }
-    if (!atomic_write(target, content, mode)) {
+    if (!write_file_atomic(target, content, mode)) {
         result.ok = false;
         result.message = "cannot write " + target.string();
         return result;
@@ -410,12 +339,13 @@ SetupResult cmd_remove() {
         result.outcome = SetupOutcome::Unchanged;
         return result;
     }
-    std::string content;
-    if (!read_file_bytes(target, content)) {
+    std::optional<std::string> read = read_file(target);
+    if (!read) {
         result.ok = false;
         result.message = "cannot read " + target.string();
         return result;
     }
+    const std::string& content = *read;
     std::size_t newline = content.find('\n');
     std::string first = newline == std::string::npos ? content : content.substr(0, newline);
     if (first.rfind("const CORTEX_PETS_MOD", 0) != 0) {

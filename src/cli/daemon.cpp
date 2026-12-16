@@ -49,11 +49,6 @@ struct Client {
     bool dead = false;
 };
 
-std::string env_string(const char* name) {
-    const char* value = std::getenv(name);
-    return value && value[0] ? std::string(value) : std::string();
-}
-
 }
 
 namespace pets::cli {
@@ -197,7 +192,7 @@ int run_daemon() {
     auto start_window = [&]() {
         if (window_unavailable)
             return;
-        std::string program = env_string("CORTEX_PETS_WINDOW");
+        std::string program = pets::env_or_empty("CORTEX_PETS_WINDOW");
         if (program.empty())
             program = CORTEX_PETS_WINDOW_PATH;
         if (::access(program.c_str(), X_OK) != 0) {

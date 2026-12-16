@@ -1,5 +1,6 @@
 #include "cli/cli.hpp"
 #include "core/setup.hpp"
+#include "core/text.hpp"
 
 #include <cstdio>
 #include <iostream>
@@ -8,15 +9,6 @@
 #include <unistd.h>
 
 namespace {
-
-std::string trim(const std::string& value) {
-    const char* ws = " \t\n\r\f\v";
-    std::size_t begin = value.find_first_not_of(ws);
-    if (begin == std::string::npos)
-        return {};
-    std::size_t end = value.find_last_not_of(ws);
-    return value.substr(begin, end - begin + 1);
-}
 
 int choose_tool(std::string& tool) {
     if (!isatty(STDIN_FILENO)) {
@@ -33,7 +25,7 @@ int choose_tool(std::string& tool) {
         std::fprintf(stderr, "Cancelled.\n");
         return 1;
     }
-    std::string answer = trim(line);
+    std::string answer = pets::trim(line);
     if (answer.empty()) {
         std::fprintf(stderr, "Cancelled.\n");
         return 1;

@@ -1,14 +1,13 @@
 #include "core/store.hpp"
 
+#include "core/files.hpp"
 #include "core/session.hpp"
 
-#include <cerrno>
-#include <fstream>
-#include <sstream>
+#include <filesystem>
+#include <optional>
+#include <string>
 
-#include <fcntl.h>
 #include <sys/stat.h>
-#include <unistd.h>
 
 namespace pets {
 
@@ -32,30 +31,14 @@ PetState pet_from_json(const nlohmann::json& value) {
     return state;
 }
 
-bool write_all(int fd, const std::string& content) {
-    std::size_t offset = 0;
-    while (offset < content.size()) {
-        ssize_t written = ::write(fd, content.data() + offset, content.size() - offset);
-        if (written < 0) {
-            if (errno == EINTR)
-                continue;
-            return false;
-        }
-        offset += static_cast<std::size_t>(written);
-    }
-    return true;
-}
-
 }
 
 PersistedState load_state(const std::filesystem::path& path) {
     PersistedState state;
-    std::ifstream in(path, std::ios::binary);
-    if (!in)
+    std::optional<std::string> content = read_file(path);
+    if (!content)
         return state;
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    nlohmann::json root = parse_json_safe(ss.str());
+    nlohmann::json root = parse_json_safe(*content);
     if (!root.is_object())
         return state;
     if (root.contains("pets") && root["pets"].is_object()) {
@@ -87,29 +70,7 @@ bool save_state(const std::filesystem::path& path, const PersistedState& state) 
     pets["cmd"] = make_pet(state.cmd);
     root["pets"] = pets;
     std::string content = root.dump(2, ' ', false, nlohmann::ordered_json::error_handler_t::replace) + "\n";
-    std::string temp = path.string() + ".tmp." + std::to_string(static_cast<long>(::getpid()));
-    int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-    if (fd < 0) {
-        if (errno == EEXIST) {
-            ::unlink(temp.c_str());
-            fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-        }
-        if (fd < 0)
-            return false;
-    }
-    bool ok = write_all(fd, content);
-    if (ok)
-        ok = ::fsync(fd) == 0;
-    ::close(fd);
-    if (!ok) {
-        ::unlink(temp.c_str());
-        return false;
-    }
-    if (::rename(temp.c_str(), path.c_str()) != 0) {
-        ::unlink(temp.c_str());
-        return false;
-    }
-    return true;
+    return write_file_atomic(path, content, 0600);
 }
 
 }

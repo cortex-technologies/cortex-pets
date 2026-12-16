@@ -1,7 +1,6 @@
 #include "core/process.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cerrno>
 #include <csignal>
 #include <fstream>
@@ -11,12 +10,6 @@
 namespace pets {
 
 namespace {
-
-std::string lower(std::string value) {
-    for (char& c : value)
-        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return value;
-}
 
 bool read_file(const std::string& path, std::string& out) {
     std::ifstream in(path, std::ios::binary);
@@ -97,30 +90,6 @@ std::string process_comm(int pid) {
     return content;
 }
 
-std::string process_cmdline(int pid) {
-    std::string content;
-    if (!read_file("/proc/" + std::to_string(pid) + "/cmdline", content))
-        return {};
-    for (char& c : content) {
-        if (c == '\0')
-            c = ' ';
-    }
-    while (!content.empty() && (content.back() == ' ' || content.back() == '\n'))
-        content.pop_back();
-    return content;
-}
-
-bool process_name_contains(int pid, const std::string& needle) {
-    if (pid <= 0)
-        return false;
-    std::string target = lower(needle);
-    std::string comm = lower(process_comm(pid));
-    if (!comm.empty() && comm.find(target) != std::string::npos)
-        return true;
-    std::string cmdline = lower(process_cmdline(pid));
-    return cmdline.find(target) != std::string::npos;
-}
-
 bool process_alive_with_start(int pid, uint64_t start_time) {
     if (pid <= 0)
         return false;
@@ -136,7 +105,7 @@ int find_claude_pid(int start_pid) {
         return start_pid;
     int pid = start_pid;
     for (int depth = 0; depth < 64 && pid > 1; ++depth) {
-        if (process_name_contains(pid, "claude"))
+        if (process_comm(pid) == "claude")
             return pid;
         std::optional<int> parent = process_parent(pid);
         if (!parent || *parent <= 0 || *parent == pid)

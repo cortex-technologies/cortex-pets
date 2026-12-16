@@ -43,6 +43,11 @@ bool valid_utf8(const std::string& text) {
 int main() {
     using namespace pets;
 
+    CHECK(trim("  hello \t\n") == "hello");
+    CHECK(trim("") == "");
+    CHECK(trim(" \t\n") == "");
+    CHECK(trim("hello") == "hello");
+
     CHECK(short_text("  **hello**   _world_  ") == "hello world");
     CHECK(short_text("one two three", 9) == "one two\xE2\x80\xA6");
     CHECK(short_text("abcdef", 4) == "abc\xE2\x80\xA6");

@@ -4,6 +4,7 @@
 #include "core/paths.hpp"
 #include "core/session.hpp"
 #include "core/socket.hpp"
+#include "core/text.hpp"
 
 #include <cerrno>
 #include <cstdio>
@@ -82,15 +83,6 @@ std::string lower_string(std::string value) {
     return value;
 }
 
-std::string trim_string(const std::string& value) {
-    const char* ws = " \t\n\r\f\v";
-    std::size_t begin = value.find_first_not_of(ws);
-    if (begin == std::string::npos)
-        return {};
-    std::size_t end = value.find_last_not_of(ws);
-    return value.substr(begin, end - begin + 1);
-}
-
 bool unit_missing(const std::string& output) {
     std::string lower = lower_string(output);
     return lower.find("not found") != std::string::npos || lower.find("does not exist") != std::string::npos ||
@@ -150,7 +142,7 @@ int run_service_verb(const std::string& verb) {
         std::fprintf(stderr, "The cortex-pets service unit is not installed.\n");
         return 1;
     }
-    std::string output = trim_string(result.output);
+    std::string output = trim(result.output);
     if (!output.empty())
         std::fprintf(stderr, "%s\n", output.c_str());
     else
@@ -235,9 +227,8 @@ int run_show(const std::string& pet) {
 }
 
 int run_demo() {
-    const char* env_program = std::getenv("CORTEX_PETS_WINDOW");
-    std::string program =
-        env_program && env_program[0] ? std::string(env_program) : std::string(CORTEX_PETS_WINDOW_PATH);
+    std::string env_program = env_or_empty("CORTEX_PETS_WINDOW");
+    std::string program = env_program.empty() ? std::string(CORTEX_PETS_WINDOW_PATH) : env_program;
     if (access(program.c_str(), X_OK) != 0) {
         std::fprintf(stderr, "cortex-pets: window program not found: %s\n", program.c_str());
         return 1;

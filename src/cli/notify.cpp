@@ -16,11 +16,6 @@
 
 namespace {
 
-std::string env_string(const char* name) {
-    const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string();
-}
-
 bool all_digits(const std::string& value) {
     if (value.empty())
         return false;
@@ -32,7 +27,7 @@ bool all_digits(const std::string& value) {
 }
 
 int resolve_pid() {
-    std::string claude_pid = env_string("CLAUDE_PID");
+    std::string claude_pid = pets::env_or_empty("CLAUDE_PID");
     if (all_digits(claude_pid)) {
         long value = std::strtol(claude_pid.c_str(), nullptr, 10);
         if (value > 0 && value <= 4194304)
@@ -69,7 +64,7 @@ std::string field_string(const nlohmann::json& object, const char* key) {
 
 void notify_send(const std::string& tool) {
     auto start = std::chrono::steady_clock::now();
-    std::string entrypoint = env_string("CLAUDE_CODE_ENTRYPOINT");
+    std::string entrypoint = pets::env_or_empty("CLAUDE_CODE_ENTRYPOINT");
     if (entrypoint.rfind("sdk", 0) == 0)
         return;
     std::string input;
