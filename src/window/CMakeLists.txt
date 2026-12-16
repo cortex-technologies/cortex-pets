@@ -6,6 +6,8 @@ set(WINDOW_SOURCES
     scene_painter.cpp
     card_painter.hpp
     card_painter.cpp
+    stage.hpp
+    stage.cpp
 )
 
 add_library(pets_window STATIC ${WINDOW_SOURCES})

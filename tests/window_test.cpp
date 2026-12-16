@@ -1,8 +1,14 @@
+#include "scene/scene.hpp"
 #include "window/layout.hpp"
+#include "window/stage.hpp"
 
+#include <cmath>
 #include <iostream>
 
 using namespace pets::window;
+using pets::Session;
+namespace scene = pets::scene;
+namespace view = pets::view;
 
 namespace {
 
@@ -13,6 +19,20 @@ void check(bool condition, const char* message) {
         std::cerr << "check failed: " << message << "\n";
         ++failures;
     }
+}
+
+bool near(double a, double b, double epsilon = 1e-9) {
+    return std::abs(a - b) <= epsilon;
+}
+
+Session session(const std::string& id, const std::string& state = "working", const std::string& mood = "think",
+                const std::string& model = "") {
+    Session s;
+    s.id = id;
+    s.state = state;
+    s.mood = mood;
+    s.model = model;
+    return s;
 }
 
 void test_hit_test() {
@@ -41,10 +61,159 @@ void test_hit_test() {
     check(dot_rect(1, 1).isNull(), "out of range dot rect");
 }
 
+void test_stage() {
+    {
+        Stage stage(scene::Kind::Whale, 7);
+        check(stage.asleep(), "stage starts asleep");
+        check(stage.current().main().mood() == scene::Mood::Sleep, "start scene sleeps");
+        check(!stage.sliding(0), "start has no slide");
+        check(stage.outgoing(0) == nullptr, "start has no outgoing");
+    }
+    {
+        Stage stage(scene::Kind::Crab, 7);
+        Session a = session("a", "working", "read", "claude-opus-4");
+        a.helpers.push_back({"h1", "sonnet", "work"});
+        a.helpers.push_back({"h2", "haiku", "read"});
+        Session b = session("b", "working", "work");
+        check(stage.asleep(), "start asleep");
+        const scene::Scene* sleeping_scene = &stage.current();
+        stage.sync({a, b}, "a", std::nullopt, 0);
+        check(!stage.asleep(), "first page wakes");
+        check(&stage.current() == sleeping_scene, "sleeping scene becomes current");
+        check(stage.current().main().mood() == scene::Mood::Read, "working mood");
+        check(stage.current().main().mark() == scene::Mark::Opus, "main mark");
+        check(stage.current().main().flipping(), "wake flips");
+        std::vector<const scene::Creature*> creatures = stage.current().by_depth();
+        check(creatures.size() == 3, "helpers become babies");
+        bool sonnet = false;
+        bool haiku = false;
+        for (const scene::Creature* creature : creatures) {
+            if (creature->mark() == scene::Mark::Sonnet)
+                sonnet = creature->mood() == scene::Mood::Work;
+            if (creature->mark() == scene::Mark::Haiku)
+                haiku = creature->mood() == scene::Mood::Read;
+        }
+        check(sonnet, "sonnet baby mark and mood");
+        check(haiku, "haiku baby mark and mood");
+
+        stage.step(.1, .1);
+        double kept_x = stage.current().main().at().x;
+        double kept_y = stage.current().main().at().y;
+        stage.sync({b, a}, "b", std::nullopt, .2);
+        check(stage.current().main().mood() == scene::Mood::Work, "switch scene mood");
+        stage.step(.1, .3);
+        stage.sync({b, a}, "a", std::nullopt, .4);
+        check(near(stage.current().main().at().x, kept_x) && near(stage.current().main().at().y, kept_y),
+              "scene kept while page exists");
+
+        a.state = "waiting";
+        stage.sync({a}, "a", std::nullopt, .5);
+        check(stage.current().main().mood() == scene::Mood::Wait, "waiting mood");
+        a.state = "done";
+        stage.sync({a}, "a", std::nullopt, .6);
+        check(stage.current().main().mood() == scene::Mood::Happy, "done mood");
+        a.state = "failed";
+        stage.sync({a}, "a", std::nullopt, .7);
+        check(stage.current().main().mood() == scene::Mood::Sad, "failed mood");
+        a.state = "stopped";
+        stage.sync({a}, "a", std::nullopt, .8);
+        check(stage.current().main().mood() == scene::Mood::Wait, "stopped mood");
+    }
+    {
+        Stage stage(scene::Kind::Whale, 7);
+        Session a = session("a");
+        Session b = session("b");
+        Session c = session("c");
+        stage.sync({a, b, c}, "a", std::nullopt, 0);
+        const scene::Scene* a_scene = &stage.current();
+        stage.sync({a, b, c}, "b", view::Move{"a", "b", 1}, 0);
+        check(stage.sliding(0), "slide starts");
+        check(stage.direction() == 1, "slide direction");
+        check(stage.outgoing(0) == a_scene, "old scene outgoing");
+        check(near(stage.progress(0), 0), "progress start");
+        check(near(stage.progress(.13), .875), "progress half");
+        check(near(stage.progress(.26), 1), "progress end");
+        check(stage.sliding(.13), "still sliding half");
+        check(!stage.sliding(.26), "slide ends at 260 ms");
+        check(stage.outgoing(.26) == nullptr, "outgoing gone at end");
+        const scene::Scene* b_scene = &stage.current();
+        stage.sync({a, b, c}, "c", view::Move{"b", "c", -1}, .1);
+        check(stage.sliding(.1), "second move slides");
+        check(stage.direction() == -1, "second direction");
+        check(stage.outgoing(.1) == b_scene, "second slide from current page");
+        check(near(stage.progress(.1), 0), "second slide restarts progress");
+        stage.step(.05, .15);
+        check(stage.outgoing(.15) == b_scene, "outgoing during second slide");
+    }
+    {
+        Stage stage(scene::Kind::Crab, 7);
+        Session a = session("a");
+        Session b = session("b");
+        stage.sync({a}, "a", std::nullopt, 0);
+        const scene::Scene* a_scene = &stage.current();
+        stage.sync({b}, "b", view::Move{"a", "b", 1}, .1);
+        check(stage.outgoing(.1) == a_scene, "left page kept during slide");
+        check(stage.outgoing(.23) == a_scene, "left page kept before end");
+        check(stage.outgoing(.36) == nullptr, "left page gone after slide");
+        stage.step(.05, .36);
+        check(stage.outgoing(.36) == nullptr, "left page pruned");
+    }
+    {
+        Stage stage(scene::Kind::Whale, 7);
+        Session a = session("a", "working", "work", "opus");
+        a.helpers.push_back({"h", "fk", ""});
+        stage.sync({a}, "a", std::nullopt, 0);
+        const scene::Scene* scene = &stage.current();
+        double x = scene->main().at().x;
+        double y = scene->main().at().y;
+        stage.sync({}, "", std::nullopt, 1);
+        check(stage.asleep(), "no pages sleeps");
+        check(&stage.current() == scene, "last scene becomes sleeping scene");
+        check(stage.current().main().mood() == scene::Mood::Sleep, "sleeping mood");
+        check(near(stage.current().main().at().x, x) && near(stage.current().main().at().y, y), "sleep keeps position");
+        check(!stage.sliding(1), "sleep no slide");
+        check(stage.outgoing(1) == nullptr, "sleep no outgoing");
+        Session b = session("b");
+        stage.sync({a, b}, "b", std::nullopt, 1.1);
+        check(!stage.asleep(), "page wakes");
+        check(&stage.current() == scene, "sleeping scene becomes current page");
+        check(near(stage.current().main().at().x, x) && near(stage.current().main().at().y, y), "wake keeps position");
+        check(!stage.sliding(1.1), "wake no slide");
+        check(stage.outgoing(1.1) == nullptr, "wake no outgoing");
+    }
+    {
+        Stage stage(scene::Kind::Crab, 7);
+        for (int i = 0; i < 60; ++i) {
+            stage.step(.12, i * .12);
+        }
+        check(stage.at_rest(), "empty stage comes to rest");
+        Session a = session("a", "working", "work");
+        a.helpers.push_back({"h", "", "think"});
+        stage.sync({a}, "a", std::nullopt, 7.2);
+        check(!stage.at_rest(), "awake not at rest");
+        stage.poke(stage.current().main().at());
+        stage.sync({}, "", std::nullopt, 7.3);
+        check(stage.asleep(), "sleeps after page leaves");
+        check(!stage.at_rest(), "leaving babies or flipping not at rest");
+        bool rested = false;
+        double now = 7.3;
+        for (int i = 0; i < 300; ++i) {
+            now += .12;
+            stage.step(.12, now);
+            if (stage.at_rest()) {
+                rested = true;
+                break;
+            }
+        }
+        check(rested, "eventually at rest");
+    }
+}
+
 }
 
 int main() {
     test_hit_test();
+    test_stage();
     if (failures)
         return 1;
     return 0;
