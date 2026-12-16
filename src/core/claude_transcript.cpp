@@ -76,6 +76,76 @@ std::string helper_id_for(const std::filesystem::path& path) {
 
 }
 
+TranscriptTitles find_titles(const std::filesystem::path& path, std::uint64_t end_offset) {
+    TranscriptTitles titles;
+    if (end_offset == 0)
+        return titles;
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+        return titles;
+    std::string line;
+    bool discarding = false;
+    std::string chunk;
+    std::uint64_t remaining = end_offset;
+    while (remaining > 0) {
+        std::uint64_t want = std::min<std::uint64_t>(kChunk, remaining);
+        chunk.resize(static_cast<std::size_t>(want));
+        in.read(chunk.data(), static_cast<std::streamsize>(want));
+        std::streamsize got = in.gcount();
+        if (got <= 0)
+            break;
+        remaining -= static_cast<std::uint64_t>(got);
+        chunk.resize(static_cast<std::size_t>(got));
+        std::size_t start = 0;
+        while (start < chunk.size()) {
+            std::size_t newline = chunk.find('\n', start);
+            std::size_t length = newline == std::string::npos ? chunk.size() - start : newline - start;
+            if (!discarding) {
+                if (line.size() + length <= kMaxLine)
+                    line.append(chunk, start, length);
+                else {
+                    line.clear();
+                    discarding = true;
+                }
+            }
+            if (newline == std::string::npos)
+                break;
+            if (!discarding && line.find("-title\"") != std::string::npos) {
+                nlohmann::json value = parse_json_safe(line);
+                if (value.is_object()) {
+                    std::string type;
+                    if (value.contains("type") && value["type"].is_string())
+                        type = value["type"].get<std::string>();
+                    std::string title;
+                    if (type == "custom-title") {
+                        if (value.contains("customTitle") && value["customTitle"].is_string())
+                            title = value["customTitle"].get<std::string>();
+                        else if (value.contains("custom_title") && value["custom_title"].is_string())
+                            title = value["custom_title"].get<std::string>();
+                    } else if (type == "ai-title") {
+                        if (value.contains("aiTitle") && value["aiTitle"].is_string())
+                            title = value["aiTitle"].get<std::string>();
+                        else if (value.contains("ai_title") && value["ai_title"].is_string())
+                            title = value["ai_title"].get<std::string>();
+                    }
+                    if (title.empty() && value.contains("title") && value["title"].is_string())
+                        title = value["title"].get<std::string>();
+                    if (!title.empty()) {
+                        if (type == "custom-title")
+                            titles.custom = title;
+                        else if (type == "ai-title")
+                            titles.ai = title;
+                    }
+                }
+            }
+            line.clear();
+            discarding = false;
+            start = newline + 1;
+        }
+    }
+    return titles;
+}
+
 double parse_timestamp(const std::string& text) {
     int year = 0;
     int month = 0;
@@ -226,6 +296,30 @@ void ClaudeTranscript::set_reader(const std::filesystem::path& path, std::uint64
     transcript_ = path;
     reader_.reset(path, initial_bytes);
     has_reader_ = true;
+    pending_title_entries_.clear();
+    std::string key = path.string();
+    if (scanned_title_paths_.count(key))
+        return;
+    struct stat info {};
+    if (!stat_file(path, info))
+        return;
+    std::uint64_t size = static_cast<std::uint64_t>(info.st_size);
+    if (size <= kTailBytes)
+        return;
+    scanned_title_paths_.insert(key);
+    TranscriptTitles titles = find_titles(path, size - kTailBytes);
+    if (!titles.custom.empty()) {
+        nlohmann::json entry = nlohmann::json::object();
+        entry["type"] = "custom-title";
+        entry["customTitle"] = titles.custom;
+        pending_title_entries_.push_back(std::move(entry));
+    }
+    if (!titles.ai.empty()) {
+        nlohmann::json entry = nlohmann::json::object();
+        entry["type"] = "ai-title";
+        entry["aiTitle"] = titles.ai;
+        pending_title_entries_.push_back(std::move(entry));
+    }
 }
 
 void ClaudeTranscript::reset_prompt(const std::filesystem::path& path, double started) {
@@ -256,6 +350,10 @@ bool ClaudeTranscript::has_transcript() const {
 
 std::vector<nlohmann::json> ClaudeTranscript::poll_entries() {
     std::vector<nlohmann::json> entries;
+    if (!pending_title_entries_.empty()) {
+        entries = std::move(pending_title_entries_);
+        pending_title_entries_.clear();
+    }
     if (!has_reader_)
         return entries;
     std::vector<std::string> lines = reader_.poll();

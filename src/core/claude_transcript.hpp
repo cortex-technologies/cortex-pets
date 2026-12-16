@@ -13,6 +13,13 @@ namespace pets {
 
 double parse_timestamp(const std::string& text);
 
+struct TranscriptTitles {
+    std::string custom;
+    std::string ai;
+};
+
+TranscriptTitles find_titles(const std::filesystem::path& path, std::uint64_t end_offset);
+
 class LineReader {
 public:
     LineReader() = default;
@@ -57,6 +64,8 @@ private:
     double started_ = 0;
     std::vector<HelperFile> helpers_;
     std::set<std::string> past_;
+    std::set<std::string> scanned_title_paths_;
+    std::vector<nlohmann::json> pending_title_entries_;
 };
 
 }

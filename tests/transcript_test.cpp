@@ -340,6 +340,69 @@ void test_subagents() {
     fs::remove_all(temp);
 }
 
+nlohmann::json title_entry(const std::string& type, const std::string& key, const std::string& title) {
+    nlohmann::json entry = nlohmann::json::object();
+    entry["type"] = type;
+    entry[key] = title;
+    entry["sessionId"] = "t";
+    return entry;
+}
+
+std::string session_title(const fs::path& path, const std::string& session) {
+    FakeProc proc;
+    pets::Tracker tracker(proc.ops());
+    tracker.handle_event(prompt_event(session, path, "/p/T"), 1000.0);
+    tracker.tick(1000.0);
+    return tracker.snapshot()["sessions"][0]["title"].get<std::string>();
+}
+
+void append_padding(const fs::path& path, std::size_t bytes) {
+    append_raw(path, std::string(bytes, 'p') + "\n");
+}
+
+void test_older_titles() {
+    fs::path temp = make_temp();
+    fs::path old_only = temp / "old.jsonl";
+    append_line(old_only, title_entry("custom-title", "customTitle", "Old custom"));
+    append_line(old_only, title_entry("ai-title", "aiTitle", "Old automatic"));
+    append_padding(old_only, 500 * 1024);
+    CHECK(session_title(old_only, "old-only") == "Old custom");
+
+    fs::path new_only = temp / "new.jsonl";
+    append_padding(new_only, 500 * 1024);
+    append_line(new_only, title_entry("custom-title", "customTitle", "New custom"));
+    CHECK(session_title(new_only, "new-only") == "New custom");
+
+    fs::path both_custom = temp / "both-custom.jsonl";
+    append_line(both_custom, title_entry("custom-title", "customTitle", "Old custom"));
+    append_padding(both_custom, 500 * 1024);
+    append_line(both_custom, title_entry("custom-title", "customTitle", "New custom"));
+    CHECK(session_title(both_custom, "both-custom") == "New custom");
+
+    fs::path both_ai = temp / "both-ai.jsonl";
+    append_line(both_ai, title_entry("ai-title", "aiTitle", "Old automatic"));
+    append_padding(both_ai, 500 * 1024);
+    append_line(both_ai, title_entry("ai-title", "aiTitle", "New automatic"));
+    CHECK(session_title(both_ai, "both-ai") == "New automatic");
+
+    fs::path custom_old_ai_new = temp / "custom-ai.jsonl";
+    append_line(custom_old_ai_new, title_entry("custom-title", "customTitle", "Old custom"));
+    append_padding(custom_old_ai_new, 500 * 1024);
+    append_line(custom_old_ai_new, title_entry("ai-title", "aiTitle", "New automatic"));
+    CHECK(session_title(custom_old_ai_new, "custom-ai") == "Old custom");
+
+    fs::path huge = temp / "huge-titles.jsonl";
+    append_line(huge, title_entry("custom-title", "customTitle", "Before huge"));
+    append_raw(huge, std::string(9 * 1024 * 1024, 'h') + "\n");
+    append_line(huge, title_entry("custom-title", "customTitle", "After huge"));
+    append_padding(huge, 500 * 1024);
+    CHECK(session_title(huge, "huge") == "After huge");
+    pets::TranscriptTitles titles = pets::find_titles(huge, fs::file_size(huge));
+    CHECK(titles.custom == "After huge");
+    CHECK(titles.ai.empty());
+    fs::remove_all(temp);
+}
+
 void test_waiting_and_timeout() {
     fs::path temp = make_temp();
     {
@@ -402,5 +465,6 @@ int main() {
     test_half_line_truncation_and_huge_line();
     test_subagents();
     test_waiting_and_timeout();
+    test_older_titles();
     return check_failures == 0 ? 0 : 1;
 }
