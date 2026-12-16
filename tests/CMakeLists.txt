@@ -18,6 +18,10 @@ add_executable(test_swipe swipe_test.cpp)
 target_link_libraries(test_swipe PRIVATE pets_view)
 add_test(NAME swipe COMMAND test_swipe)
 
+add_executable(test_demo_script demo_script_test.cpp)
+target_link_libraries(test_demo_script PRIVATE pets_view)
+add_test(NAME demo_script COMMAND test_demo_script)
+
 add_executable(test_text text_test.cpp)
 target_link_libraries(test_text PRIVATE pets_core)
 add_test(NAME text COMMAND test_text)
