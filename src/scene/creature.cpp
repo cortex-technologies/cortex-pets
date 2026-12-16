@@ -6,8 +6,6 @@
 namespace pets::scene {
 namespace {
 
-constexpr double kCrabFar = 110;
-constexpr double kCrabNear = 160;
 constexpr double kSleepSpeed = 26;
 
 double speed_for(Mood mood) {
@@ -153,7 +151,6 @@ void Creature::leave() {
         flip_ = 1;
         target_.x = at_.x < kWidth / 2 ? -60 : kWidth + 60;
         target_.y = at_.y;
-        face_ = 1;
     }
 }
 

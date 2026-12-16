@@ -1,11 +1,13 @@
 #pragma once
 #include "scene/point.hpp"
 
+#include <random>
 #include <string>
 
-#include <random>
-
 namespace pets::scene {
+
+constexpr double kCrabFar = 110;
+constexpr double kCrabNear = 160;
 
 enum class Kind { Whale, Crab };
 enum class Mood { Think, Read, Work, Wait, Happy, Sad, Sleep };

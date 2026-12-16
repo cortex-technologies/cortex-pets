@@ -6,9 +6,6 @@
 namespace pets::scene {
 namespace {
 
-constexpr double kCrabFar = 110;
-constexpr double kCrabNear = 160;
-
 double clamp_value(double value, double low, double high) {
     return std::min(high, std::max(low, value));
 }

@@ -5,10 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <random>
 #include <string>
 #include <vector>
-
-#include <random>
 
 namespace {
 
@@ -80,6 +79,16 @@ int main() {
     CHECK(leaver.mood() == Mood::Happy);
     CHECK(leaver.flipping());
     CHECK(leaver.target().x == -60);
+    Random leaving_random(3);
+    Creature left_facing(Kind::Crab, {250, 130}, true, .5, 0);
+    left_facing.set_target({40, 130});
+    for (int i = 0; i < 20; ++i) {
+        left_facing.step(.05, leaving_random);
+    }
+    double facing = left_facing.face();
+    CHECK(facing < 0);
+    left_facing.leave();
+    CHECK(left_facing.face() == facing);
     leaver.place({-39, 100});
     CHECK(!leaver.gone());
     leaver.place({-40, 100});
