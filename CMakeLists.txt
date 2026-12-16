@@ -22,6 +22,8 @@ configure_file(
 add_library(pets_core STATIC
   src/core/paths.cpp
   src/core/process.cpp
+  src/core/text.cpp
+  src/core/session.cpp
 )
 target_include_directories(pets_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -31,4 +33,8 @@ target_link_libraries(pets_core PUBLIC nlohmann_json::nlohmann_json)
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/window/CMakeLists.txt")
   add_subdirectory(src/window)
+endif()
+
+if(BUILD_TESTING)
+  add_subdirectory(tests)
 endif()
