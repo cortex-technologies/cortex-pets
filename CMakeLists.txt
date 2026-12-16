@@ -19,6 +19,14 @@ configure_file(
   @ONLY
 )
 
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mods/cortex-pets.ts" CORTEX_PETS_MOD_CONTENT)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/cortex-pets.ts")
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/mod_data.cpp.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/generated/mod_data.cpp"
+  @ONLY
+)
+
 add_library(pets_core STATIC
   src/core/paths.cpp
   src/core/process.cpp
@@ -27,6 +35,7 @@ add_library(pets_core STATIC
   src/core/claude_transcript.cpp
   src/core/tracker.cpp
   src/core/store.cpp
+  "${CMAKE_CURRENT_BINARY_DIR}/generated/mod_data.cpp"
 )
 target_include_directories(pets_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
