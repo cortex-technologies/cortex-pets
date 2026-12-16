@@ -6,6 +6,10 @@ add_executable(test_snapshot snapshot_test.cpp)
 target_link_libraries(test_snapshot PRIVATE pets_view)
 add_test(NAME snapshot COMMAND test_snapshot)
 
+add_executable(test_pages pages_test.cpp)
+target_link_libraries(test_pages PRIVATE pets_view)
+add_test(NAME pages COMMAND test_pages)
+
 add_executable(test_text text_test.cpp)
 target_link_libraries(test_text PRIVATE pets_core)
 add_test(NAME text COMMAND test_text)
