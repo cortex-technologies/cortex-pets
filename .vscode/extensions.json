@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "ms-vscode.cpptools",
+    "esbenp.prettier-vscode",
+    "charliermarsh.ruff",
+    "alexandar-djordjevic.gersemi-cmake-formatter",
+    "exiasr.hadolint"
+  ],
+  "unwantedRecommendations": [
+    "llvm-vs-code-extensions.vscode-clangd",
+    "HookyQR.beautify",
+    "foxundermoon.shell-format",
+    "cheshirekow.cmake-format",
+    "redhat.vscode-yaml"
+  ]
+}
