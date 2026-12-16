@@ -35,6 +35,7 @@ add_library(pets_core STATIC
   src/core/claude_transcript.cpp
   src/core/tracker.cpp
   src/core/store.cpp
+  src/core/setup.cpp
   "${CMAKE_CURRENT_BINARY_DIR}/generated/mod_data.cpp"
 )
 target_include_directories(pets_core PUBLIC
