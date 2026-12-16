@@ -42,6 +42,14 @@ add_executable(test_tracker tracker_test.cpp)
 target_link_libraries(test_tracker PRIVATE pets_core)
 add_test(NAME tracker COMMAND test_tracker)
 
+add_executable(test_window window_test.cpp)
+target_link_libraries(test_window PRIVATE pets_window)
+add_test(NAME window COMMAND test_window)
+set_tests_properties(
+    window
+    PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"
+)
+
 add_test(NAME e2e COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/e2e.py $<TARGET_FILE:cortex-pets>)
 set_tests_properties(e2e PROPERTIES TIMEOUT 120)
 

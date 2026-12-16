@@ -12,6 +12,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(nlohmann_json 3.2.0 REQUIRED)
+find_package(Qt6 6.4 COMPONENTS Widgets DBus QUIET)
+if(NOT Qt6_FOUND OR NOT Qt6Widgets_FOUND OR NOT Qt6DBus_FOUND)
+    message(FATAL_ERROR "Qt 6.4 or newer with Widgets and DBus is required to build cortex-pets-window")
+endif()
 
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/src/version.hpp.in"
