@@ -63,6 +63,8 @@ private:
         std::uint64_t pid_start = 0;
         std::string transcript_path;
         ClaudeTranscript transcript;
+        std::string custom_title;
+        std::string ai_title;
         std::string pending_outcome;
         double waiting_since = 0;
         bool heard = false;

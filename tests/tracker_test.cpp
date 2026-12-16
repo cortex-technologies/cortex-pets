@@ -3,6 +3,9 @@
 #include "core/process.hpp"
 #include "core/tracker.hpp"
 
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #include <fcntl.h>
@@ -292,6 +295,61 @@ void test_claude_hook_states() {
     CHECK(tracker.snapshot()["sessions"].size() == 0);
 }
 
+void append_json_line(const std::filesystem::path& path, const nlohmann::json& value) {
+    std::ofstream out(path, std::ios::binary | std::ios::app);
+    out << pets::dump_safe(value) << "\n";
+}
+
+nlohmann::json title_entry(const std::string& type, const std::string& key, const std::string& title) {
+    nlohmann::json entry = nlohmann::json::object();
+    entry["type"] = type;
+    entry[key] = title;
+    entry["sessionId"] = "s";
+    return entry;
+}
+
+std::filesystem::path make_temp_dir() {
+    std::string pattern = "/tmp/cortex-pets-tracker-XXXXXX";
+    char* created = mkdtemp(pattern.data());
+    return created ? std::filesystem::path(created) : std::filesystem::path();
+}
+
+void test_titles() {
+    std::filesystem::path temp = make_temp_dir();
+    nlohmann::json prompt = claude_event("UserPromptSubmit", "t1", 71);
+    prompt["transcript"] = (temp / "t1.jsonl").string();
+    append_json_line(temp / "t1.jsonl", title_entry("custom-title", "customTitle", "Older title"));
+    FakeProc proc;
+    pets::Tracker tracker(proc.ops());
+    tracker.handle_event(prompt, 1000.0);
+    tracker.tick(1000.0);
+    CHECK(tracker.snapshot()["sessions"][0]["title"] == "Older title");
+
+    append_json_line(temp / "t1.jsonl", title_entry("ai-title", "aiTitle", "Automatic title"));
+    tracker.tick(1000.7);
+    CHECK(tracker.snapshot()["sessions"][0]["title"] == "Older title");
+
+    tracker.handle_event(prompt, 1100.0);
+    tracker.tick(1100.0);
+    CHECK(tracker.snapshot()["sessions"][0]["title"] == "Older title");
+
+    nlohmann::json custom = prompt;
+    custom["session"] = "t2";
+    custom["transcript"] = (temp / "t2.jsonl").string();
+    append_json_line(temp / "t2.jsonl", title_entry("ai-title", "aiTitle", "First automatic"));
+    append_json_line(temp / "t2.jsonl", title_entry("custom-title", "customTitle", ""));
+    tracker.handle_event(custom, 1200.0);
+    tracker.tick(1200.0);
+    CHECK(tracker.snapshot()["sessions"].back()["title"] == "First automatic");
+    append_json_line(temp / "t2.jsonl", title_entry("custom-title", "customTitle", "Chosen title"));
+    tracker.tick(1200.7);
+    CHECK(tracker.snapshot()["sessions"].back()["title"] == "Chosen title");
+    append_json_line(temp / "t2.jsonl", title_entry("custom-title", "customTitle", ""));
+    tracker.tick(1201.4);
+    CHECK(tracker.snapshot()["sessions"].back()["title"] == "Chosen title");
+    std::filesystem::remove_all(temp);
+}
+
 void test_expiry_and_tick() {
     FakeProc proc;
     pets::Tracker tracker(proc.ops());
@@ -368,6 +426,7 @@ int main() {
     test_unknown_session();
     test_hide_show_minimize();
     test_claude_hook_states();
+    test_titles();
     test_expiry_and_tick();
     test_persisted_load_and_process();
     return check_failures == 0 ? 0 : 1;

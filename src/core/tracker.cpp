@@ -39,6 +39,22 @@ std::string json_string(const nlohmann::json& object, const char* key) {
     return {};
 }
 
+std::string title_from_entry(const nlohmann::json& value, const std::string& type) {
+    std::string title;
+    if (type == "custom-title") {
+        title = json_string(value, "customTitle");
+        if (title.empty())
+            title = json_string(value, "custom_title");
+    } else {
+        title = json_string(value, "aiTitle");
+        if (title.empty())
+            title = json_string(value, "ai_title");
+    }
+    if (title.empty())
+        title = json_string(value, "title");
+    return title;
+}
+
 bool json_truthy(const nlohmann::json& object, const char* key) {
     if (!object.is_object() || !object.contains(key))
         return false;
@@ -350,6 +366,17 @@ void Tracker::apply_claude_entry(Entry& entry, const nlohmann::json& value, doub
     std::string type = json_string(value, "type");
     if (type != "assistant" && type != "user" && type != "custom-title" && type != "ai-title")
         return;
+    if (type == "custom-title" || type == "ai-title") {
+        std::string title = title_from_entry(value, type);
+        if (!title.empty()) {
+            if (type == "custom-title")
+                entry.custom_title = title;
+            else
+                entry.ai_title = title;
+            entry.session.title = entry.custom_title.empty() ? entry.ai_title : entry.custom_title;
+        }
+        return;
+    }
     const nlohmann::json* message = nullptr;
     if (value.contains("message") && value["message"].is_object())
         message = &value["message"];
@@ -379,23 +406,6 @@ void Tracker::apply_claude_entry(Entry& entry, const nlohmann::json& value, doub
             entry.session.ended = 0;
             entry.waiting_since = 0;
         }
-    }
-    if (type == "custom-title" || type == "ai-title") {
-        std::string title;
-        if (type == "custom-title") {
-            title = json_string(value, "customTitle");
-            if (title.empty())
-                title = json_string(value, "custom_title");
-        } else {
-            title = json_string(value, "aiTitle");
-            if (title.empty())
-                title = json_string(value, "ai_title");
-        }
-        if (title.empty())
-            title = json_string(value, "title");
-        if (!title.empty())
-            entry.session.title = title;
-        return;
     }
     if (type == "user") {
         bool interrupted = false;
