@@ -14,6 +14,10 @@ add_executable(test_labels labels_test.cpp)
 target_link_libraries(test_labels PRIVATE pets_view)
 add_test(NAME labels COMMAND test_labels)
 
+add_executable(test_swipe swipe_test.cpp)
+target_link_libraries(test_swipe PRIVATE pets_view)
+add_test(NAME swipe COMMAND test_swipe)
+
 add_executable(test_text text_test.cpp)
 target_link_libraries(test_text PRIVATE pets_core)
 add_test(NAME text COMMAND test_text)
