@@ -13,6 +13,7 @@ Guidance for coding agents working in this repository. Read `docs/design.md` (ho
 - Never open windows on the user's desktop while testing: use `xvfb-run -a` with `WAYLAND_DISPLAY` unset.
 - Don't install anything globally, don't use sudo, don't enable the service on the host.
 - Don't add, rename, move or split files unless the task names them. Propose it in your report instead. `docs/architecture.md` lists every file.
+- Run `tools/format` before reporting and confirm with `tools/format --check`.
 
 ## Commands
 
@@ -20,6 +21,7 @@ Guidance for coding agents working in this repository. Read `docs/design.md` (ho
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build
 ctest --test-dir build --output-on-failure
+tools/format --check
 ```
 
 ## Git: trunk based
