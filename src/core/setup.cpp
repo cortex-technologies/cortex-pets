@@ -23,6 +23,10 @@ const char* kHookCommand = "cortex-pets notify claude 2>/dev/null || true";
 const char* kMarker = "cortex-pets notify";
 const char* kEvents[] = {"UserPromptSubmit", "Stop", "StopFailure", "Notification", "PermissionRequest", "SessionEnd"};
 
+bool is_our_mod(const std::string& content) {
+    return content.rfind("const CORTEX_PETS_MOD", 0) == 0;
+}
+
 std::filesystem::path resolve_target(const std::filesystem::path& path) {
     std::filesystem::path current = path;
     for (int depth = 0; depth < 40; ++depth) {
@@ -305,18 +309,29 @@ SetupResult claude_remove() {
 
 SetupResult cmd_add() {
     SetupResult result;
-    std::filesystem::path target = mods_dir() / "cortex-pets.ts";
+    std::filesystem::path requested = mods_dir() / "cortex-pets.ts";
+    std::filesystem::path target = resolve_target(requested);
     result.path = target.string();
     std::string content(cortex_pets_mod_source());
     std::error_code ec;
     bool exists = std::filesystem::exists(target, ec);
     mode_t mode = 0644;
     if (exists) {
+        std::optional<std::string> existing = read_file(target);
+        if (!existing) {
+            result.ok = false;
+            result.message = "cannot read " + target.string();
+            return result;
+        }
+        if (!is_our_mod(*existing)) {
+            result.ok = false;
+            result.message = target.string() + " was not created by cortex-pets";
+            return result;
+        }
         struct stat info {};
         if (::stat(target.c_str(), &info) == 0)
             mode = static_cast<mode_t>(info.st_mode & 07777);
-        std::optional<std::string> existing = read_file(target);
-        if (existing && *existing == content) {
+        if (*existing == content) {
             result.outcome = SetupOutcome::Unchanged;
             return result;
         }
@@ -332,7 +347,8 @@ SetupResult cmd_add() {
 
 SetupResult cmd_remove() {
     SetupResult result;
-    std::filesystem::path target = mods_dir() / "cortex-pets.ts";
+    std::filesystem::path requested = mods_dir() / "cortex-pets.ts";
+    std::filesystem::path target = resolve_target(requested);
     result.path = target.string();
     std::error_code ec;
     if (!std::filesystem::exists(target, ec)) {
@@ -345,10 +361,7 @@ SetupResult cmd_remove() {
         result.message = "cannot read " + target.string();
         return result;
     }
-    const std::string& content = *read;
-    std::size_t newline = content.find('\n');
-    std::string first = newline == std::string::npos ? content : content.substr(0, newline);
-    if (first.rfind("const CORTEX_PETS_MOD", 0) != 0) {
+    if (!is_our_mod(*read)) {
         result.ok = false;
         result.message = target.string() + " was not created by cortex-pets";
         return result;

@@ -245,9 +245,44 @@ void test_cmd() {
     CHECK(remove2.ok);
     CHECK(remove2.outcome == pets::SetupOutcome::Unchanged);
     write_text(target, "not ours\n");
+    pets::SetupResult foreign_add = pets::setup_cmd_add();
+    CHECK(!foreign_add.ok);
+    CHECK(foreign_add.message == target.string() + " was not created by cortex-pets");
+    CHECK(read_text(target) == "not ours\n");
     pets::SetupResult foreign = pets::setup_cmd_remove();
     CHECK(!foreign.ok);
-    CHECK(fs::exists(target));
+    CHECK(foreign.message == target.string() + " was not created by cortex-pets");
+    CHECK(read_text(target) == "not ours\n");
+    fs::remove_all(temp);
+}
+
+void test_cmd_symlink() {
+    fs::path temp = make_temp();
+    setenv("HOME", temp.c_str(), 1);
+    fs::path mods = temp / ".commandcode" / "mods";
+    fs::create_directories(mods);
+    fs::path real_dir = temp / "dotfiles";
+    fs::path real_file = real_dir / "cortex-pets.ts";
+    write_text(real_file, "const CORTEX_PETS_MOD = 'old';\n", 0640);
+    fs::path link = mods / "cortex-pets.ts";
+    fs::create_symlink(fs::path("..") / ".." / "dotfiles" / "cortex-pets.ts", link);
+    CHECK(fs::is_symlink(fs::symlink_status(link)));
+    pets::SetupResult add = pets::setup_cmd_add();
+    CHECK(add.ok);
+    CHECK(add.outcome == pets::SetupOutcome::Changed);
+    CHECK(add.path == real_file.string());
+    CHECK(fs::is_symlink(fs::symlink_status(link)));
+    CHECK(read_text(real_file) == std::string(cortex_pets_mod_source()));
+    struct stat info {};
+    ::stat(real_file.c_str(), &info);
+    CHECK((info.st_mode & 07777) == 0640);
+    pets::SetupResult remove = pets::setup_cmd_remove();
+    CHECK(remove.ok);
+    CHECK(remove.outcome == pets::SetupOutcome::Changed);
+    CHECK(remove.path == real_file.string());
+    CHECK(fs::is_symlink(fs::symlink_status(link)));
+    CHECK(!fs::exists(real_file));
+    CHECK(!fs::exists(link));
     fs::remove_all(temp);
 }
 
@@ -258,5 +293,6 @@ int main() {
     test_claude_fresh_and_invalid();
     test_claude_symlink();
     test_cmd();
+    test_cmd_symlink();
     return check_failures == 0 ? 0 : 1;
 }
