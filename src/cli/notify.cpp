@@ -12,6 +12,7 @@
 #include <string>
 
 #include <nlohmann/json.hpp>
+#include <poll.h>
 #include <unistd.h>
 
 namespace {
@@ -39,14 +40,30 @@ int resolve_pid() {
 
 bool read_stdin_limited(std::string& out) {
     const std::size_t limit = 1024 * 1024;
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
     out.clear();
     char buffer[8192];
     while (true) {
+        auto now = std::chrono::steady_clock::now();
+        if (now >= deadline)
+            return false;
+        int remaining = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+        if (remaining <= 0)
+            return false;
+        pollfd input{STDIN_FILENO, POLLIN, 0};
+        int ready = ::poll(&input, 1, remaining);
+        if (ready < 0) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        if (ready == 0)
+            return false;
         ssize_t got = ::read(STDIN_FILENO, buffer, sizeof(buffer));
         if (got == 0)
             return true;
         if (got < 0) {
-            if (errno == EINTR)
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
                 continue;
             return false;
         }
@@ -63,7 +80,6 @@ std::string field_string(const nlohmann::json& object, const char* key) {
 }
 
 void notify_send(const std::string& tool) {
-    auto start = std::chrono::steady_clock::now();
     std::string entrypoint = pets::env_or_empty("CLAUDE_CODE_ENTRYPOINT");
     if (entrypoint.rfind("sdk", 0) == 0)
         return;
@@ -91,16 +107,14 @@ void notify_send(const std::string& tool) {
     if (!notification.empty())
         message["kind"] = notification;
     std::string line = pets::dump_safe(message);
+    auto start = std::chrono::steady_clock::now();
     std::string path = pets::socket_path().string();
-    auto elapsed =
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-    int remaining = static_cast<int>(250 - elapsed);
-    if (remaining <= 0)
-        return;
-    int fd = pets::connect_unix_socket(path, 200);
+    int remaining = 250;
+    int fd = pets::connect_unix_socket(path, remaining);
     if (fd < 0)
         return;
-    elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
+    auto elapsed =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
     remaining = static_cast<int>(250 - elapsed);
     if (remaining > 0)
         pets::socket_send_line(fd, line, remaining);

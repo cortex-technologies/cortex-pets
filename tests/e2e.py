@@ -678,6 +678,61 @@ def main():
         assert len(fake_lines) == 1, fake_lines
         assert fake_lines[0]["pid"] == proc.pid, (proc.pid, fake_lines)
 
+        runtime_delay = os.path.join(root, "runtime-notify-delay")
+        delay_env = dict(zero_env)
+        delay_env["XDG_RUNTIME_DIR"] = runtime_delay
+        delay_server = capture_server(runtime_delay)
+        delay_hook = {
+            "session_id": "notify-delay",
+            "transcript_path": os.path.join(root, "notify-delay.jsonl"),
+            "cwd": os.path.join(root, "NotifyDelay"),
+            "hook_event_name": "UserPromptSubmit",
+        }
+        proc = subprocess.Popen(
+            [CLI, "notify", "claude"],
+            env=delay_env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        proc.stdin.write(json.dumps(delay_hook))
+        proc.stdin.flush()
+        time.sleep(0.6)
+        proc.stdin.close()
+        proc.wait(timeout=5.0)
+        delay_out = proc.stdout.read()
+        delay_err = proc.stderr.read()
+        assert proc.returncode == 0 and delay_out == "" and delay_err == "", (proc.returncode, delay_out, delay_err)
+        delay_lines = delay_server.finish()
+        assert len(delay_lines) == 1 and delay_lines[0]["event"] == "UserPromptSubmit", delay_lines
+
+        timeout_env = dict(off_env)
+        timeout_env.pop("CLAUDE_PID", None)
+        timeout_env.pop("CLAUDE_CODE_ENTRYPOINT", None)
+        proc = subprocess.Popen(
+            [CLI, "notify", "claude"],
+            env=timeout_env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        start = time.monotonic()
+        try:
+            proc.wait(timeout=2.5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5.0)
+            raise AssertionError("notify waited longer than 2.5 s for stdin")
+        elapsed = time.monotonic() - start
+        assert elapsed < 2.5, elapsed
+        assert proc.returncode == 0, proc.returncode
+        proc.stdin.close()
+        timeout_out = proc.stdout.read()
+        timeout_err = proc.stderr.read()
+        assert timeout_out == "" and timeout_err == "", (timeout_out, timeout_err)
+
         hanging_env = dict(off_env)
         hanging_env["XDG_RUNTIME_DIR"] = os.path.join(root, "runtime-hang")
         hang_socket_path = os.path.join(hanging_env["XDG_RUNTIME_DIR"], "cortex-pets", "socket")
