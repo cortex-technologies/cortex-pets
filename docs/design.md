@@ -119,10 +119,11 @@ One window per tool, 320 x 262: a 168 px scene without any text, and text below 
 | The page you watch finishes | It celebrates for 6 s, then the next page slides in, or the previous one if it was last. With no other page the creature falls asleep. |
 | Another page finishes | You stay. Its dot turns green; the page goes after you have looked at it for 6 s, or 60 s after finishing. |
 | Another page fails | Its dot turns red until you have looked at it for 8 s. |
+| Another page was stopped | Its dot turns grey; the page goes after you have looked at it for 2 s, or 60 s after stopping. |
 | A session waits for you | Its dot turns amber. |
 | A finished session gets a prompt | It keeps its page if it is still there, otherwise it joins at the end. |
 | You swipe while a page is celebrating | Your swipe wins. |
-| A new session starts | If you chose a page in the last 60 s and it still works, you stay and the new dot pulses. Otherwise it slides to the new page. |
+| A new session starts | If you chose the current page and it still works, you stay and the new dot pulses. Otherwise it slides to the new page. |
 | More than 6 pages | `3 / 9` instead of dots. |
 | Two pages with the same project | The session title is added, or a number without one. |
 
@@ -159,16 +160,7 @@ Exit codes: 0 success, 1 failure, 2 wrong usage, 3 service not running. Errors g
 
 ## Code
 
-```
-src/core/    plain C++, no Qt: paths, json lines, sessions, Claude transcripts, setup, socket
-src/cli/     cortex-pets
-src/window/  cortex-pets-window
-mods/        the Command Code mod, built into cortex-pets
-packaging/   service, man page, completions, Dockerfile, .deb script
-tests/       ctest
-```
-
-The scene logic (positions, depth, moods) is kept apart from the Qt drawing, so another display, such as an ESP32 fed with the same snapshots, can reuse the protocol later.
+See `architecture.md` for the folders, the files and what may depend on what.
 
 ## Package
 

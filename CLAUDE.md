@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for coding agents working in this repository. Read `docs/design.md` first: it is the specification. If code and design must differ, change the design in the same commit.
+Guidance for coding agents working in this repository. Read `docs/design.md` (how it behaves) and `docs/architecture.md` (which file does what) first. If code and design must differ, change the design in the same commit.
 
 ## Rules
 
@@ -12,6 +12,7 @@ Guidance for coding agents working in this repository. Read `docs/design.md` fir
 - Tests and experiments must not touch the real home directory. Set `HOME`, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME` and `CLAUDE_CONFIG_DIR` to a temporary folder.
 - Never open windows on the user's desktop while testing: use `xvfb-run -a` with `WAYLAND_DISPLAY` unset.
 - Don't install anything globally, don't use sudo, don't enable the service on the host.
+- Don't add, rename, move or split files unless the task names them. Propose it in your report instead. `docs/architecture.md` lists every file.
 
 ## Commands
 
