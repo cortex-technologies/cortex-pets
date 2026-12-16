@@ -1,0 +1,6 @@
+clang-format==18.1.3
+clang-tidy==18.1.8
+gersemi==0.30.0
+yamllint==1.38.0
+ruff==0.17.7
+hadolint-bin==2.15.1

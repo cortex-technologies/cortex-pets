@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+mapfile -d '' files < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "${#files[@]}" -eq 0 ]; then
+  exit 0
+fi
+
+status=0
+for file in "${files[@]}"; do
+  base="${file##*/}"
+  if [ "$base" = ".env" ] || { [[ "$base" == .env.* ]] && [ "$base" != ".env.example" ]; } || [[ "$base" == *.env ]]; then
+    printf 'Refusing to commit %s: .env files may contain secrets.\n' "$file" >&2
+    status=1
+  fi
+  size="$(git cat-file -s ":$file")"
+  if [ "$size" -gt 512000 ]; then
+    printf 'Refusing to commit %s: file is larger than 500 KB (%s bytes).\n' "$file" "$size" >&2
+    status=1
+  fi
+  if git show ":$file" | grep -aqE -e '-----BEGIN ([A-Z]+ )*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{36,}|github_pat_[A-Za-z0-9_]{20,}|sk-(ant-)?[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}'; then
+    printf 'Refusing to commit %s: possible secret detected.\n' "$file" >&2
+    status=1
+  fi
+done
+
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' 'Remove the secret or large file from the staged changes before committing.' >&2
+  exit 1
+fi
+
+if ! tools/format --check "${files[@]}"; then
+  printf '%s\n' 'Staged files are not formatted. Run tools/format, stage the changes, and try again.' >&2
+  exit 1
+fi

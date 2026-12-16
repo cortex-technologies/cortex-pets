@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+if command -v uv >/dev/null 2>&1; then
+  rm -rf .venv
+  uv venv --python python3 .venv
+  uv pip install --python .venv/bin/python -r tools/requirements-dev.txt
+else
+  rm -rf .venv
+  python3 -m venv .venv
+  .venv/bin/python -m pip install --disable-pip-version-check -r tools/requirements-dev.txt
+fi
+
+if command -v npm >/dev/null 2>&1; then
+  npm install --include=dev --no-package-lock --no-audit --no-fund --ignore-scripts
+else
+  printf '%s\n' 'node/npm not found; Prettier will be skipped until Node.js is installed'
+fi
+
+chmod +x tools/dev-setup tools/format .githooks/pre-commit
+git config core.hooksPath .githooks

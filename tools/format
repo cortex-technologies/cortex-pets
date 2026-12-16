@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+check=0
+if [ "${1:-}" = "--check" ]; then
+  check=1
+  shift
+fi
+
+files=()
+if [ "$#" -gt 0 ]; then
+  files=("$@")
+else
+  while IFS= read -r -d '' file; do
+    files+=("$file")
+  done < <(git ls-files -z --cached --others --exclude-standard)
+fi
+
+cpp_files=()
+cmake_files=()
+prettier_files=()
+python_files=()
+yaml_files=()
+docker_files=()
+
+for file in "${files[@]}"; do
+  [ -f "$file" ] || continue
+  case "$file" in
+    *.c|*.cc|*.cpp|*.cxx|*.h|*.hh|*.hpp|*.hxx|*.cpp.in|*.hpp.in) cpp_files+=("$file") ;;
+    CMakeLists.txt|*/CMakeLists.txt|*.cmake|*.cmake.in|CMakeLists.txt.in|*/CMakeLists.txt.in) cmake_files+=("$file") ;;
+    *.yml|*.yaml|.yamllint|.gersemirc|.clang-format|*.json|*.ts|*.tsx) prettier_files+=("$file") ;;
+  esac
+  case "$file" in
+    tests/*.py) python_files+=("$file") ;;
+  esac
+  case "$file" in
+    *.yml|*.yaml) yaml_files+=("$file") ;;
+  esac
+  case "${file##*/}" in
+    Dockerfile|*.Dockerfile) docker_files+=("$file") ;;
+  esac
+done
+
+need_tool() {
+  if [ ! -x ".venv/bin/$1" ]; then
+    printf 'Missing %s. Run tools/dev-setup first.\n' "$1" >&2
+    exit 1
+  fi
+}
+
+if [ "${#cpp_files[@]}" -gt 0 ]; then
+  need_tool clang-format
+fi
+if [ "${#cmake_files[@]}" -gt 0 ]; then
+  need_tool gersemi
+fi
+if [ "${#python_files[@]}" -gt 0 ]; then
+  need_tool ruff
+fi
+if [ "${#yaml_files[@]}" -gt 0 ]; then
+  need_tool yamllint
+fi
+if [ "${#docker_files[@]}" -gt 0 ]; then
+  need_tool hadolint
+fi
+
+changed=()
+
+if [ "${#cpp_files[@]}" -gt 0 ]; then
+  if [ "$check" -eq 1 ]; then
+    for file in "${cpp_files[@]}"; do
+      if ! .venv/bin/clang-format "$file" | cmp -s - "$file"; then
+        changed+=("$file")
+      fi
+    done
+  else
+    .venv/bin/clang-format -i "${cpp_files[@]}"
+  fi
+fi
+
+if [ "${#cmake_files[@]}" -gt 0 ]; then
+  if [ "$check" -eq 1 ]; then
+    for file in "${cmake_files[@]}"; do
+      if ! .venv/bin/gersemi -c -q "$file" >/dev/null 2>&1; then
+        changed+=("$file")
+      fi
+    done
+  else
+    .venv/bin/gersemi -i -q "${cmake_files[@]}"
+  fi
+fi
+
+if [ "${#prettier_files[@]}" -gt 0 ]; then
+  if command -v npx >/dev/null 2>&1; then
+    if [ "$check" -eq 1 ]; then
+      prettier_log="$(mktemp)"
+      trap 'rm -f "$prettier_log"' EXIT
+      set +e
+      npx --yes prettier@3.10.3 --list-different "${prettier_files[@]}" >"$prettier_log" 2>&1
+      prettier_rc=$?
+      set -e
+      if [ "$prettier_rc" -eq 1 ]; then
+        while IFS= read -r line; do
+          if [ -n "$line" ] && [ -f "$line" ]; then
+            changed+=("$line")
+          elif [ -n "$line" ]; then
+            printf '%s\n' "$line" >&2
+          fi
+        done <"$prettier_log"
+      elif [ "$prettier_rc" -ne 0 ]; then
+        cat "$prettier_log" >&2
+        exit "$prettier_rc"
+      fi
+    else
+      npx --yes prettier@3.10.3 --write "${prettier_files[@]}"
+    fi
+  else
+    printf '%s\n' 'Prettier skipped: node/npx not found. Install Node.js to format JSON, YAML, and TypeScript.'
+  fi
+fi
+
+if [ "${#python_files[@]}" -gt 0 ]; then
+  if [ "$check" -eq 1 ]; then
+    for file in "${python_files[@]}"; do
+      if ! .venv/bin/ruff format --stdin-filename "$file" - <"$file" | cmp -s - "$file"; then
+        changed+=("$file")
+      fi
+    done
+  else
+    .venv/bin/ruff format "${python_files[@]}"
+  fi
+fi
+
+format_status=0
+if [ "$check" -eq 1 ] && [ "${#changed[@]}" -gt 0 ]; then
+  printf '%s\n' 'Files that differ:'
+  printf '  %s\n' "${changed[@]}"
+  format_status=1
+fi
+
+lint_status=0
+if [ "${#yaml_files[@]}" -gt 0 ]; then
+  .venv/bin/yamllint -c .yamllint "${yaml_files[@]}" || lint_status=1
+fi
+if [ "${#python_files[@]}" -gt 0 ]; then
+  .venv/bin/ruff check --force-exclude "${python_files[@]}" || lint_status=1
+fi
+if [ "${#docker_files[@]}" -gt 0 ]; then
+  for file in "${docker_files[@]}"; do
+    .venv/bin/hadolint --config .hadolint.yaml "$file" || lint_status=1
+  done
+fi
+
+if [ "$format_status" -ne 0 ] || [ "$lint_status" -ne 0 ]; then
+  exit 1
+fi
