@@ -45,6 +45,11 @@ target_include_directories(pets_core PUBLIC
 )
 target_link_libraries(pets_core PUBLIC nlohmann_json::nlohmann_json)
 
+add_library(pets_cli STATIC
+  src/cli/notify.cpp
+)
+target_link_libraries(pets_cli PRIVATE pets_core)
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/window/CMakeLists.txt")
   add_subdirectory(src/window)
 endif()
