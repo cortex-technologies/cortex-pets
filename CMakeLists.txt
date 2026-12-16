@@ -26,6 +26,7 @@ add_library(pets_core STATIC
   src/core/session.cpp
   src/core/claude_transcript.cpp
   src/core/tracker.cpp
+  src/core/store.cpp
 )
 target_include_directories(pets_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
