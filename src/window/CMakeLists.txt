@@ -16,6 +16,8 @@ set(WINDOW_SOURCES
     screen_lock.cpp
     daemon_client.hpp
     daemon_client.cpp
+    pet_window.hpp
+    pet_window.cpp
 )
 
 add_library(pets_window STATIC ${WINDOW_SOURCES})
