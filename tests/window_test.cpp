@@ -1,9 +1,17 @@
 #include "scene/scene.hpp"
 #include "window/layout.hpp"
+#include "window/position_store.hpp"
 #include "window/stage.hpp"
 
+#include "core/paths.hpp"
+
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+
+#include <unistd.h>
 
 using namespace pets::window;
 using pets::Session;
@@ -209,11 +217,50 @@ void test_stage() {
     }
 }
 
+void test_positions() {
+    QList<QRect> half = {QRect(0, 0, 160, 262)};
+    check(mostly_visible(QPoint(0, 0), half), "exactly half visible");
+    check(!mostly_visible(QPoint(0, 0), {QRect(0, 0, 159, 262)}), "less than half visible");
+    check(!mostly_visible(QPoint(0, 0), {QRect(1000, 1000, 1920, 1080)}), "off screen");
+    check(!mostly_visible(QPoint(500, 500), {QRect(1000, 1000, 1920, 1080)}), "off screen far");
+    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, 160, 262), QRect(160, 0, 160, 262)}), "two screens span");
+    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, 320, 131)}), "exact half height");
+
+    QRect available(0, 0, 1920, 1080);
+    check(default_position(scene::Kind::Whale, available, false) == QPoint(1575, 793), "whale default position");
+    check(default_position(scene::Kind::Crab, available, false) == QPoint(1239, 793), "crab default position");
+    check(default_position(scene::Kind::Whale, available, true) == QPoint(1575, 515), "demo default position");
+
+    std::filesystem::path home =
+        std::filesystem::temp_directory_path() / ("pets-window-test-" + std::to_string(::getpid()));
+    std::filesystem::remove_all(home);
+    std::filesystem::create_directories(home);
+    setenv("XDG_STATE_HOME", home.c_str(), 1);
+    check(!load_position("claude").has_value(), "missing position");
+    check(save_position("claude", QPoint(123, 45)), "save position");
+    auto loaded = load_position("claude");
+    check(loaded.has_value() && *loaded == QPoint(123, 45), "load position");
+    std::filesystem::create_directories(pets::state_file().parent_path());
+    {
+        std::ofstream broken(pets::state_file().parent_path() / "cmd.pos");
+        broken << "not a position";
+    }
+    check(!load_position("cmd").has_value(), "broken position");
+    {
+        std::ofstream extra(pets::state_file().parent_path() / "extra.pos");
+        extra << "1 2 3";
+    }
+    check(!load_position("extra").has_value(), "extra tokens");
+    std::filesystem::remove_all(home);
 }
+
+}
+
 
 int main() {
     test_hit_test();
     test_stage();
+    test_positions();
     if (failures)
         return 1;
     return 0;

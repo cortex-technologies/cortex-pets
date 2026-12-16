@@ -10,6 +10,8 @@ set(WINDOW_SOURCES
     stage.cpp
     screenshots.hpp
     screenshots.cpp
+    position_store.hpp
+    position_store.cpp
 )
 
 add_library(pets_window STATIC ${WINDOW_SOURCES})
