@@ -53,6 +53,13 @@ set_tests_properties(
 add_test(NAME e2e COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/e2e.py $<TARGET_FILE:cortex-pets>)
 set_tests_properties(e2e PROPERTIES TIMEOUT 120)
 
+add_test(
+    NAME window_e2e
+    COMMAND
+        python3 ${CMAKE_CURRENT_SOURCE_DIR}/window_e2e.py $<TARGET_FILE:cortex-pets> $<TARGET_FILE:cortex-pets-window>
+)
+set_tests_properties(window_e2e PROPERTIES TIMEOUT 90 SKIP_RETURN_CODE 77)
+
 find_program(NODE_EXECUTABLE node)
 if(NODE_EXECUTABLE)
     add_test(NAME mod COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/mod_test.mjs)
