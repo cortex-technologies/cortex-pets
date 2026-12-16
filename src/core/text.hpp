@@ -8,4 +8,4 @@ std::string describe_tool(const std::string& tool, const std::string& file, cons
 std::string mood_of_tool(const std::string& tool);
 std::string model_name(const std::string& id);
 
-} // namespace pets
+}

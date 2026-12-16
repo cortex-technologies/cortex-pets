@@ -2,6 +2,7 @@
 #include "core/claude_transcript.hpp"
 #include "core/session.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
@@ -18,7 +19,7 @@ struct ProcessOps {
 
 ProcessOps default_process_ops();
 
-enum class Hidden { No = 0, UntilPrompt = 1, Always = 2 };
+enum class Hidden : std::uint8_t { No = 0, UntilPrompt = 1, Always = 2 };
 
 struct PetState {
     bool seen = false;
@@ -98,4 +99,4 @@ private:
     static bool is_terminal(const std::string& state);
 };
 
-} // namespace pets
+}

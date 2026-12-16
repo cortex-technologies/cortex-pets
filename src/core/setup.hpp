@@ -1,9 +1,10 @@
 #pragma once
+#include <cstdint>
 #include <string>
 
 namespace pets {
 
-enum class SetupOutcome { Changed, Unchanged };
+enum class SetupOutcome : std::uint8_t { Changed, Unchanged };
 
 struct SetupResult {
     bool ok = true;
@@ -17,4 +18,4 @@ SetupResult setup_claude_remove();
 SetupResult setup_cmd_add();
 SetupResult setup_cmd_remove();
 
-} // namespace pets
+}

@@ -46,7 +46,7 @@ bool write_all(int fd, const std::string& content) {
     return true;
 }
 
-} // namespace
+}
 
 PersistedState load_state(const std::filesystem::path& path) {
     PersistedState state;
@@ -112,4 +112,4 @@ bool save_state(const std::filesystem::path& path, const PersistedState& state) 
     return true;
 }
 
-} // namespace pets
+}

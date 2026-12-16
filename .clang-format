@@ -29,7 +29,7 @@ IncludeCategories:
   - Regex: '^<'
     Priority: 3
 IncludeIsMainRegex: '(Test)?$'
-FixNamespaceComments: true
+FixNamespaceComments: false
 NamespaceIndentation: None
 IndentCaseLabels: false
 BreakConstructorInitializers: BeforeColon

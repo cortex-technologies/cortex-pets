@@ -360,7 +360,7 @@ void test_persisted_load_and_process() {
     }
 }
 
-} // namespace
+}
 
 int main() {
     test_cmd_states_and_helpers();

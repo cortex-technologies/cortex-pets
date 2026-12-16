@@ -187,7 +187,7 @@ struct ClaudeFile {
     nlohmann::ordered_json root;
 };
 
-bool load_claude_file(std::filesystem::path requested, ClaudeFile& file, std::string& error) {
+bool load_claude_file(const std::filesystem::path& requested, ClaudeFile& file, std::string& error) {
     file.target = resolve_target(requested);
     std::error_code ec;
     file.exists = std::filesystem::exists(file.target, ec);
@@ -423,7 +423,7 @@ SetupResult cmd_remove() {
         result.message = target.string() + " was not created by cortex-pets";
         return result;
     }
-    if (std::filesystem::remove(target, ec) == false || ec) {
+    if (!std::filesystem::remove(target, ec) || ec) {
         result.ok = false;
         result.message = "cannot remove " + target.string();
         return result;
@@ -432,7 +432,7 @@ SetupResult cmd_remove() {
     return result;
 }
 
-} // namespace
+}
 
 SetupResult setup_claude_add() {
     return claude_add();
@@ -450,4 +450,4 @@ SetupResult setup_cmd_remove() {
     return cmd_remove();
 }
 
-} // namespace pets
+}

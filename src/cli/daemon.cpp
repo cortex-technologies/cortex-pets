@@ -31,8 +31,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-extern char** environ;
-
 namespace {
 
 constexpr std::size_t kMaxLine = 64 * 1024;
@@ -56,7 +54,7 @@ std::string env_string(const char* name) {
     return value && value[0] ? std::string(value) : std::string();
 }
 
-} // namespace
+}
 
 namespace pets::cli {
 
@@ -530,4 +528,4 @@ int run_daemon() {
     return 0;
 }
 
-} // namespace pets::cli
+}

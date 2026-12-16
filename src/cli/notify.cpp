@@ -112,7 +112,7 @@ void notify_send(const std::string& tool) {
     pets::socket_close(fd);
 }
 
-} // namespace
+}
 
 namespace pets::cli {
 
@@ -124,4 +124,4 @@ int run_notify(const std::string& tool) {
     return 0;
 }
 
-} // namespace pets::cli
+}

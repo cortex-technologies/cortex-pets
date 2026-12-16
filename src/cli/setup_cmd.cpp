@@ -79,7 +79,7 @@ int apply_one(const std::string& tool, bool remove) {
     return 0;
 }
 
-} // namespace
+}
 
 namespace pets::cli {
 
@@ -105,4 +105,4 @@ int run_setup(const std::string& tool, bool remove, bool all) {
     return apply_one(chosen, remove);
 }
 
-} // namespace pets::cli
+}

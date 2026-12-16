@@ -15,7 +15,7 @@ std::string env_value(const char* name) {
     return value && value[0] ? std::string(value) : std::string();
 }
 
-} // namespace
+}
 
 std::filesystem::path home_dir() {
     std::string home = env_value("HOME");
@@ -56,4 +56,4 @@ std::filesystem::path mods_dir() {
     return home_dir() / ".commandcode" / "mods";
 }
 
-} // namespace pets
+}

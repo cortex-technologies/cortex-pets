@@ -394,7 +394,7 @@ void test_waiting_and_timeout() {
     fs::remove_all(temp);
 }
 
-} // namespace
+}
 
 int main() {
     test_flow_and_expiry();

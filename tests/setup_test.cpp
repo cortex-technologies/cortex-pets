@@ -251,7 +251,7 @@ void test_cmd() {
     fs::remove_all(temp);
 }
 
-} // namespace
+}
 
 int main() {
     test_claude_add_remove();

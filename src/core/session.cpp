@@ -37,4 +37,4 @@ std::string dump_safe(const nlohmann::ordered_json& value) {
     return value.dump(-1, ' ', false, nlohmann::ordered_json::error_handler_t::replace);
 }
 
-} // namespace pets
+}

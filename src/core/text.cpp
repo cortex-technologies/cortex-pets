@@ -131,7 +131,7 @@ std::string clean_text(const std::string& input) {
     return out;
 }
 
-} // namespace
+}
 
 std::string short_text(const std::string& text, std::size_t limit) {
     std::string cleaned = clean_text(text);
@@ -225,4 +225,4 @@ std::string model_name(const std::string& id) {
     return id;
 }
 
-} // namespace pets
+}

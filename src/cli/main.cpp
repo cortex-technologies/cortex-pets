@@ -209,7 +209,7 @@ int no_arguments(const std::string& command, const std::vector<std::string>& arg
     return 0;
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
     std::vector<std::string> args;
@@ -304,12 +304,10 @@ int main(int argc, char** argv) {
                 remove = true;
             } else if (args[i] == "--all") {
                 all = true;
-            } else if (!args[i].empty() && args[i][0] == '-') {
+            } else if ((!args[i].empty() && args[i][0] == '-') || !tool.empty()) {
                 return usage_error("unexpected argument '" + args[i] + "'", "setup");
-            } else if (tool.empty()) {
-                tool = args[i];
             } else {
-                return usage_error("unexpected argument '" + args[i] + "'", "setup");
+                tool = args[i];
             }
         }
         if (all && !remove)

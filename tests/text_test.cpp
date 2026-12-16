@@ -13,11 +13,12 @@ bool valid_utf8(const std::string& text) {
     std::size_t i = 0;
     while (i < text.size()) {
         unsigned char c = static_cast<unsigned char>(text[i]);
-        std::size_t len;
         if (c < 0x80) {
             ++i;
             continue;
-        } else if ((c & 0xE0) == 0xC0) {
+        }
+        std::size_t len;
+        if ((c & 0xE0) == 0xC0) {
             len = 2;
         } else if ((c & 0xF0) == 0xE0) {
             len = 3;
@@ -37,7 +38,7 @@ bool valid_utf8(const std::string& text) {
     return true;
 }
 
-} // namespace
+}
 
 int main() {
     using namespace pets;

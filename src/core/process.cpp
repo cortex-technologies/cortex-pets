@@ -44,7 +44,7 @@ std::vector<std::string> stat_fields_after_comm(int pid) {
     return fields;
 }
 
-} // namespace
+}
 
 bool pid_exists(int pid) {
     if (pid <= 0)
@@ -146,4 +146,4 @@ int find_claude_pid(int start_pid) {
     return start_pid;
 }
 
-} // namespace pets
+}

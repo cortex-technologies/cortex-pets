@@ -19,8 +19,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-extern char** environ;
-
 namespace {
 
 struct CaptureResult {
@@ -41,6 +39,7 @@ CaptureResult run_capture(const std::vector<std::string>& args) {
     posix_spawn_file_actions_adddup2(&actions, pipe_fds[1], STDERR_FILENO);
     posix_spawn_file_actions_addclose(&actions, pipe_fds[1]);
     std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
     for (const std::string& arg : args)
         argv.push_back(const_cast<char*>(arg.c_str()));
     argv.push_back(nullptr);
@@ -134,7 +133,7 @@ std::string pet_window_state(const nlohmann::json& snapshot, const std::string& 
     return "hidden";
 }
 
-} // namespace
+}
 
 namespace pets::cli {
 
@@ -252,4 +251,4 @@ int run_demo() {
     return 1;
 }
 
-} // namespace pets::cli
+}

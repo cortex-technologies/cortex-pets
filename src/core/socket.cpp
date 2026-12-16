@@ -24,7 +24,7 @@ int leftover_ms(Clock::time_point deadline) {
     return static_cast<int>(remaining);
 }
 
-} // namespace
+}
 
 int connect_unix_socket(const std::string& path, int timeout_ms) {
     if (path.size() >= sizeof(sockaddr_un::sun_path))
@@ -164,4 +164,4 @@ void socket_close(int fd) {
         ::close(fd);
 }
 
-} // namespace pets
+}

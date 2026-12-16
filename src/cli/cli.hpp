@@ -12,4 +12,4 @@ int run_show(const std::string& pet);
 int run_demo();
 int run_setup(const std::string& tool, bool remove, bool all);
 
-} // namespace pets::cli
+}

@@ -35,9 +35,9 @@ private:
 class ClaudeTranscript {
 public:
     ClaudeTranscript() = default;
-    void set_reader(std::filesystem::path path, std::uint64_t initial_bytes);
-    void reset_prompt(std::filesystem::path path, double started);
-    void ensure(std::filesystem::path path, double started);
+    void set_reader(const std::filesystem::path& path, std::uint64_t initial_bytes);
+    void reset_prompt(const std::filesystem::path& path, double started);
+    void ensure(const std::filesystem::path& path, double started);
     std::vector<nlohmann::json> poll_entries();
     std::vector<Helper> poll_helpers(double started);
     bool has_transcript() const;
@@ -59,4 +59,4 @@ private:
     std::set<std::string> past_;
 };
 
-} // namespace pets
+}

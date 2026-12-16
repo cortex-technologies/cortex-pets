@@ -71,7 +71,7 @@ bool is_cmd_event(const std::string& event) {
            event == "helper_tool" || event == "helper_stop" || event == "run_end" || event == "session_end";
 }
 
-} // namespace
+}
 
 ProcessOps default_process_ops() {
     ProcessOps ops;
@@ -820,4 +820,4 @@ bool Tracker::minimize(const std::string& pet) {
     return refresh();
 }
 
-} // namespace pets
+}

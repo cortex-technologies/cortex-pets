@@ -78,7 +78,7 @@ std::string helper_id_for(const std::filesystem::path& path) {
     return name;
 }
 
-} // namespace
+}
 
 double parse_timestamp(const std::string& text) {
     int year = 0;
@@ -156,10 +156,7 @@ std::vector<std::string> LineReader::poll() {
     std::uint64_t size = static_cast<std::uint64_t>(info.st_size);
     if (!initialized_) {
         initialized_ = true;
-        if (initial_bytes_ == 0) {
-            pos_ = 0;
-            skip_first_ = false;
-        } else if (initial_bytes_ < size) {
+        if (initial_bytes_ > 0 && initial_bytes_ < size) {
             pos_ = size - initial_bytes_;
             skip_first_ = pos_ > 0;
         } else {
@@ -229,13 +226,13 @@ std::vector<std::string> LineReader::poll() {
     return lines;
 }
 
-void ClaudeTranscript::set_reader(std::filesystem::path path, std::uint64_t initial_bytes) {
+void ClaudeTranscript::set_reader(const std::filesystem::path& path, std::uint64_t initial_bytes) {
     transcript_ = path;
     reader_.reset(path, initial_bytes);
     has_reader_ = true;
 }
 
-void ClaudeTranscript::reset_prompt(std::filesystem::path path, double started) {
+void ClaudeTranscript::reset_prompt(const std::filesystem::path& path, double started) {
     started_ = started;
     helpers_.clear();
     past_.clear();
@@ -246,7 +243,7 @@ void ClaudeTranscript::reset_prompt(std::filesystem::path path, double started) 
     }
 }
 
-void ClaudeTranscript::ensure(std::filesystem::path path, double started) {
+void ClaudeTranscript::ensure(const std::filesystem::path& path, double started) {
     if (path.empty())
         return;
     started_ = started;
@@ -383,4 +380,4 @@ std::vector<Helper> ClaudeTranscript::poll_helpers(double started) {
     return active;
 }
 
-} // namespace pets
+}
