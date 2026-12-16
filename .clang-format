@@ -24,7 +24,7 @@ IncludeCategories:
     Priority: 1
   - Regex: '^"'
     Priority: 0
-  - Regex: '^<(algorithm|array|atomic|cctype|cerrno|chrono|cmath|csignal|cstddef|cstdint|cstdio|cstdlib|cstring|ctime|filesystem|fstream|functional|iostream|limits|map|memory|optional|queue|set|sstream|string|string_view|thread|tuple|utility|variant|vector)>$'
+  - Regex: '^<[a-z_]+>$'
     Priority: 2
   - Regex: '^<'
     Priority: 3
