@@ -47,6 +47,7 @@ target_link_libraries(pets_core PUBLIC nlohmann_json::nlohmann_json)
 
 add_library(pets_cli STATIC
   src/cli/notify.cpp
+  src/cli/daemon.cpp
 )
 target_link_libraries(pets_cli PRIVATE pets_core)
 
