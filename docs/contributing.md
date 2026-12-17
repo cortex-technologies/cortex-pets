@@ -16,6 +16,14 @@ ctest --test-dir build --output-on-failure
 
 Tests use temporary directories and environment variables and must not touch the real home directory.
 
+## Building the package
+
+The Debian package is built in a small Ubuntu 24.04 Docker container with that release's Qt, so Docker must be available to the current user and no build tools or Qt packages are needed on the host.
+
+Run `packaging/build-deb` to build the package and copy it to `dist/`. The first run builds the image `cortex-pets-build:24.04`; later runs reuse it. Run `packaging/build-deb --clean` to remove that image and its dangling layers.
+
+Run `packaging/test-deb [package.deb]` to install the package in fresh `ubuntu:24.04` and `ubuntu:26.04` containers, run the checks, and remove it again. Without an argument it tests the newest package in `dist/`.
+
 ## Formatting and linting
 
 Run `tools/format` to format all tracked and new files. Run `tools/format --check` to verify without changing files; it exits 1 and lists files that differ. Run it before reporting work.
