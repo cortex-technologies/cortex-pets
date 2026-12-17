@@ -36,3 +36,16 @@ install(
     DESTINATION share/man/man1
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
 )
+
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/completions/cortex-pets.bash"
+    DESTINATION share/bash-completion/completions
+    RENAME cortex-pets
+    PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+)
+
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/completions/_cortex-pets"
+    DESTINATION share/zsh/vendor-completions
+    PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+)

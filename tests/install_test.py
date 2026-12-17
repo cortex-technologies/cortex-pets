@@ -2,6 +2,7 @@
 import gzip
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
@@ -147,6 +148,45 @@ def check_man_page(root, temp_root, binary):
         assert result.stderr == "", result.stderr
 
 
+def bash_completion(script, words, cword):
+    lines = ["source " + shlex.quote(str(script))]
+    lines.append("COMP_WORDS=(" + " ".join(shlex.quote(word) for word in words) + ")")
+    lines.append(f"COMP_CWORD={cword}")
+    lines.append("_cortex_pets")
+    lines.append("printf '%s\\n' \"${COMPREPLY[@]}\"")
+    result = run(["bash", "--norc", "-c", "\n".join(lines)])
+    assert result.returncode == 0, result.stderr
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def check_completions(root, binary):
+    bash_script = root / "share/bash-completion/completions/cortex-pets"
+    zsh_script = root / "share/zsh/vendor-completions/_cortex-pets"
+    bash_text = bash_script.read_text()
+    zsh_text = zsh_script.read_text()
+    assert zsh_text.splitlines()[0].strip() == "#compdef cortex-pets"
+    commands = help_commands(binary) + ["help"]
+    for command in commands:
+        assert re.search(r"\b" + re.escape(command) + r"\b", bash_text), command
+        assert re.search(r"\b" + re.escape(command) + r"\b", zsh_text), command
+    for internal in ("daemon", "notify"):
+        assert not re.search(r"\b" + internal + r"\b", bash_text), internal
+        assert not re.search(r"\b" + internal + r"\b", zsh_text), internal
+    stub = bash_completion(bash_script, ["cortex-pets", "st"], 1)
+    assert set(stub) == {"start", "stop", "status"}, stub
+    hidden = bash_completion(bash_script, ["cortex-pets", "hide", ""], 2)
+    assert {"claude", "cmd"} <= set(hidden), hidden
+    setup = bash_completion(bash_script, ["cortex-pets", "setup", "cl"], 2)
+    assert set(setup) == {"claude"}, setup
+    status = bash_completion(bash_script, ["cortex-pets", "status", "--"], 2)
+    assert "--json" in status, status
+    zsh = shutil.which("zsh")
+    if zsh is not None:
+        result = run([zsh, "-n", str(zsh_script)])
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stderr == "", result.stderr
+
+
 def main():
     if len(sys.argv) != 4:
         return 2
@@ -163,11 +203,14 @@ def main():
             "libexec/cortex-pets/cortex-pets-window": 0o755,
             "lib/systemd/user/cortex-pets.service": 0o644,
             "share/man/man1/cortex-pets.1.gz": 0o644,
+            "share/bash-completion/completions/cortex-pets": 0o644,
+            "share/zsh/vendor-completions/_cortex-pets": 0o644,
             "share/doc/cortex-pets/copyright": 0o644,
         }
         check_files(root, expected_files)
         check_unit(root, prefix)
         check_man_page(root, temp_root, root / "bin/cortex-pets")
+        check_completions(root, root / "bin/cortex-pets")
         check_systemd_analyze(root, prefix, temp_root)
     return 0
 

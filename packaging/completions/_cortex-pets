@@ -1,0 +1,63 @@
+#compdef cortex-pets
+
+local state
+
+local -a commands
+commands=(
+    'start:Start or stop the service now'
+    'stop:Start or stop the service now'
+    'enable:Turn starting at login on or off'
+    'disable:Turn starting at login on or off'
+    'status:Service, windows and sessions'
+    'show:Show or hide the windows'
+    'hide:Show or hide the windows'
+    'demo:Run the window demo'
+    'setup:Connect a tool'
+    'help:Show help for a command'
+)
+
+local -a pets
+pets=(
+    'claude:Claude Code'
+    'cmd:Command Code'
+)
+
+if (( CURRENT == 2 )); then
+    _arguments -C \
+        '(-h --help)'{-h,--help}'[Show this help]' \
+        '(-V --version)'{-V,--version}'[Show version]' \
+        '1:command:->command'
+    [[ $state == command ]] && _describe -t commands 'command' commands
+    return
+fi
+
+case $words[2] in
+    status)
+        _arguments \
+            '--json[Print the raw snapshot]' \
+            '(-h --help)'{-h,--help}'[Show this help]'
+        ;;
+    show | hide)
+        _arguments \
+            '(-h --help)'{-h,--help}'[Show this help]' \
+            '2:pet:->pet'
+        [[ $state == pet ]] && _describe -t pets 'pet' pets
+        ;;
+    setup)
+        _arguments \
+            '--remove[Disconnect the tool]' \
+            '--all[Disconnect every tool, with --remove]' \
+            '(-h --help)'{-h,--help}'[Show this help]' \
+            '2:tool:->tool'
+        [[ $state == tool ]] && _describe -t tools 'tool' pets
+        ;;
+    help)
+        _arguments \
+            '(-h --help)'{-h,--help}'[Show this help]' \
+            '2:command:->command'
+        [[ $state == command ]] && _describe -t commands 'command' commands
+        ;;
+    *)
+        _arguments '(-h --help)'{-h,--help}'[Show this help]'
+        ;;
+esac
