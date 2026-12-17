@@ -81,6 +81,19 @@ Dependencies point one way: `window` → `view`, `scene`, `core`; `view` → `co
 | `screen_lock` | Whether the screen is locked |
 | `screenshots` | Pictures of every state, for checking the drawing |
 
+### packaging
+
+| File | Job |
+|---|---|
+| `CMakeLists.txt` | Installs the files below and describes the `.deb` to CPack |
+| `cortex-pets.service` | The user service |
+| `cortex-pets.1` | Man page |
+| `completions/cortex-pets.bash`, `completions/_cortex-pets` | Tab completion for bash and zsh |
+| `copyright` | Copyright and third-party notices |
+| `Dockerfile` | The image the package is built in |
+| `build-deb` | Builds the package in that image and puts it in `dist/` |
+| `test-deb` | Installs, runs and removes the package in clean containers |
+
 ## Rules
 
 - A file has one job. A helper needed by two files moves to the lowest layer that fits.

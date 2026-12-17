@@ -166,4 +166,6 @@ See `architecture.md` for the folders, the files and what may depend on what.
 
 Built in a plain Ubuntu 24.04 container, so it asks for Qt 6.4 or newer rather than the version on the developer's machine. Qt is the system's own shared library (LGPL); nothing of it is bundled.
 
-The package never edits files in a home directory. `setup` does that when the user asks.
+The package never edits files in a home directory. `setup` does that when the user asks. Installing doesn't start or enable the service either: `cortex-pets enable` and `cortex-pets start` do. There are no maintainer scripts.
+
+Supported: Ubuntu 24.04 and 26.04, amd64.
