@@ -70,7 +70,7 @@ case "${1:-}" in
         ;;
 esac
 out=$(/usr/bin/dpkg-shlibdeps "$@") || exit $?
-printf '%s\n' "$out" | sed -E 's/(libqt6[a-z0-9]+)t64/\1/g'
+printf '%s\n' "$out" | sed -E 's/(libqt6[a-z0-9]+6)t64( \([^)]*\))?/\1t64\2 | \1\2/g'
 EOF
 chmod +x /tmp/tools/dpkg-shlibdeps
 export PATH="/tmp/tools:$PATH"
