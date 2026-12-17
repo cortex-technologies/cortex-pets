@@ -1,0 +1,174 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    printf 'Usage: packaging/test-deb [package.deb]\n'
+}
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+
+if [ "$#" -gt 1 ]; then
+    usage >&2
+    exit 2
+fi
+
+case "${1:-}" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    -*)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+if [ "$#" -eq 1 ]; then
+    package=$1
+else
+    package=$(ls -t "$repo_dir"/dist/cortex-pets_*_amd64.deb 2>/dev/null | head -n 1 || true)
+fi
+
+if [ -z "$package" ] || [ ! -f "$package" ]; then
+    printf 'packaging/test-deb: package not found\n' >&2
+    exit 1
+fi
+
+package_dir=$(CDPATH= cd -- "$(dirname -- "$package")" && pwd)
+package="$package_dir/$(basename -- "$package")"
+
+if ! command -v docker >/dev/null 2>&1; then
+    printf 'packaging/test-deb: docker is not installed\n' >&2
+    exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+    printf 'packaging/test-deb: cannot connect to the Docker daemon\n' >&2
+    exit 1
+fi
+
+run_script=$(cat <<'SCRIPT'
+image=$1
+status=0
+
+run_check() {
+    name=$1
+    shift
+    if "$@" >/tmp/check.log 2>&1; then
+        printf 'ok %s %s\n' "$image" "$name"
+    else
+        printf 'FAILED %s %s\n' "$image" "$name"
+        status=1
+    fi
+}
+
+check_install() {
+    DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null 2>&1 || return 1
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /pkg.deb >>/dev/null 2>&1 || return 1
+    return 0
+}
+
+check_version() {
+    version=$(dpkg-query -W -f='${Version}' cortex-pets 2>/dev/null) || return 1
+    printed=$(cortex-pets --version 2>/dev/null) || return 1
+    [ "$printed" = "cortex-pets $version" ]
+}
+
+check_no_service() {
+    code=0
+    cortex-pets status >/dev/null 2>&1 || code=$?
+    [ "$code" -eq 3 ]
+}
+
+check_libraries() {
+    for binary in /usr/bin/cortex-pets /usr/libexec/cortex-pets/cortex-pets-window; do
+        ldd "$binary" >/tmp/ldd.log 2>&1 || return 1
+        if grep -q "not found" /tmp/ldd.log; then
+            return 1
+        fi
+    done
+    return 0
+}
+
+check_drawing() {
+    rm -rf /tmp/shots
+    mkdir -p /tmp/draw-home /tmp/draw-runtime
+    chmod 700 /tmp/draw-runtime
+    HOME=/tmp/draw-home XDG_RUNTIME_DIR=/tmp/draw-runtime \
+        /usr/libexec/cortex-pets/cortex-pets-window --screenshots /tmp/shots >/dev/null 2>&1 || return 1
+    [ -f /tmp/shots/sheet.png ]
+}
+
+check_xcb_plugin() {
+    plugin=$(find /usr/lib -type f -name libqxcb.so 2>/dev/null | head -n 1)
+    [ -n "$plugin" ] || return 1
+    case "$plugin" in
+        */plugins/platforms/libqxcb.so) ;;
+        *) return 1 ;;
+    esac
+    ldd "$plugin" >/tmp/ldd.log 2>&1 || return 1
+    if grep -q "not found" /tmp/ldd.log; then
+        return 1
+    fi
+    return 0
+}
+
+check_paths() {
+    files=$(dpkg-deb -c /pkg.deb | awk '$1 ~ /^-/ {sub("^\\./", "", $6); print $6}' | sort)
+    expected=$(printf '%s\n' \
+        usr/bin/cortex-pets \
+        usr/libexec/cortex-pets/cortex-pets-window \
+        usr/lib/systemd/user/cortex-pets.service \
+        usr/share/man/man1/cortex-pets.1.gz \
+        usr/share/bash-completion/completions/cortex-pets \
+        usr/share/zsh/vendor-completions/_cortex-pets \
+        usr/share/doc/cortex-pets/copyright | sort)
+    [ "$files" = "$expected" ]
+}
+
+check_remove() {
+    DEBIAN_FRONTEND=noninteractive apt-get remove -y cortex-pets >/dev/null 2>&1 || return 1
+    for path in \
+        /usr/bin/cortex-pets \
+        /usr/libexec/cortex-pets/cortex-pets-window \
+        /usr/lib/systemd/user/cortex-pets.service \
+        /usr/share/man/man1/cortex-pets.1.gz \
+        /usr/share/bash-completion/completions/cortex-pets \
+        /usr/share/zsh/vendor-completions/_cortex-pets \
+        /usr/share/doc/cortex-pets/copyright; do
+        if [ -e "$path" ] || [ -L "$path" ]; then
+            return 1
+        fi
+    done
+    return 0
+}
+
+run_check install check_install
+run_check version check_version
+run_check no-service check_no_service
+run_check libraries check_libraries
+run_check drawing check_drawing
+run_check xcb-plugin check_xcb_plugin
+run_check paths check_paths
+run_check remove check_remove
+
+exit "$status"
+SCRIPT
+)
+
+overall=0
+for image in ubuntu:24.04 ubuntu:26.04; do
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+        if ! docker pull -q "$image" >/dev/null 2>&1; then
+            printf 'packaging/test-deb: cannot pull %s\n' "$image" >&2
+            exit 1
+        fi
+    fi
+    if docker run --rm -v "$package:/pkg.deb:ro" "$image" sh -eu -c "$run_script" sh "$image"; then
+        :
+    else
+        overall=1
+    fi
+done
+
+exit "$overall"
