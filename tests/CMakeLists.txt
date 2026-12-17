@@ -67,3 +67,8 @@ else()
     add_test(NAME mod COMMAND python3 -c "import sys; sys.exit(77)")
 endif()
 set_tests_properties(mod PROPERTIES SKIP_RETURN_CODE 77)
+
+add_test(
+    NAME install
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/install_test.py ${CMAKE_COMMAND} ${CMAKE_BINARY_DIR} ${CMAKE_SOURCE_DIR}
+)

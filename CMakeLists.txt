@@ -68,6 +68,8 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/window/CMakeLists.txt")
     add_subdirectory(src/window)
 endif()
 
+add_subdirectory(packaging)
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

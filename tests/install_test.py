@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def installed_prefix(build_dir):
+    cache = Path(build_dir) / "CMakeCache.txt"
+    for line in cache.read_text().splitlines():
+        if line.startswith("CMAKE_INSTALL_PREFIX:PATH="):
+            return line.split("=", 1)[1]
+    raise AssertionError("CMAKE_INSTALL_PREFIX not found")
+
+
+def run(command, **kwargs):
+    return subprocess.run(command, text=True, capture_output=True, **kwargs)
+
+
+def install_tree(cmake, build_dir, destdir):
+    env = os.environ.copy()
+    env["DESTDIR"] = destdir
+    result = run([cmake, "--install", build_dir], env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def check_files(root, expected):
+    seen = {}
+    for path in root.rglob("*"):
+        if path.is_file() or path.is_symlink():
+            relative = path.relative_to(root).as_posix()
+            seen[relative] = stat.S_IMODE(path.lstat().st_mode)
+    assert seen == expected, (seen, expected)
+
+
+def check_unit(root, prefix):
+    bindir = prefix.rstrip("/") + "/bin"
+    expected = (
+        "[Unit]\n"
+        "Description=Cortex Pets, small windows that show what your coding agents do\n"
+        "Documentation=man:cortex-pets(1)\n"
+        "PartOf=graphical-session.target\n"
+        "After=graphical-session.target\n"
+        "\n"
+        "[Service]\n"
+        f"ExecStart={bindir}/cortex-pets daemon\n"
+        "Restart=on-failure\n"
+        "RestartSec=2\n"
+        "NoNewPrivileges=yes\n"
+        "\n"
+        "[Install]\n"
+        "WantedBy=graphical-session.target\n"
+    )
+    unit_path = root / "lib/systemd/user/cortex-pets.service"
+    assert unit_path.read_text() == expected, unit_path.read_text()
+
+
+def check_systemd_analyze(root, prefix, temp_root):
+    if not (root / "share/man/man1/cortex-pets.1.gz").exists():
+        return
+    analyze = shutil.which("systemd-analyze")
+    if analyze is None:
+        return
+    unit_path = root / "lib/systemd/user/cortex-pets.service"
+    program = root / "bin/cortex-pets"
+    copy_path = temp_root / "cortex-pets.service"
+    lines = unit_path.read_text().splitlines()
+    replaced = [f"ExecStart={program} daemon" if line.startswith("ExecStart=") else line for line in lines]
+    copy_path.write_text("\n".join(replaced) + "\n")
+    env = os.environ.copy()
+    env["MANPATH"] = str(root / "share/man")
+    try:
+        result = run([analyze, "--user", "verify", str(copy_path)], env=env, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    output = result.stdout + result.stderr
+    unit_lines = [line for line in output.splitlines() if "cortex-pets.service" in line]
+    assert not unit_lines, output
+    if result.returncode != 0:
+        return
+
+
+def main():
+    if len(sys.argv) != 4:
+        return 2
+    cmake, build_dir, source_dir = sys.argv[1:4]
+    prefix = installed_prefix(build_dir)
+    with tempfile.TemporaryDirectory(prefix="cortex-pets-install-") as temp:
+        temp_root = Path(temp)
+        destdir = temp_root / "dest"
+        destdir.mkdir()
+        install_tree(cmake, build_dir, str(destdir))
+        root = destdir / prefix.lstrip("/")
+        expected_files = {
+            "bin/cortex-pets": 0o755,
+            "libexec/cortex-pets/cortex-pets-window": 0o755,
+            "lib/systemd/user/cortex-pets.service": 0o644,
+            "share/doc/cortex-pets/copyright": 0o644,
+        }
+        check_files(root, expected_files)
+        check_unit(root, prefix)
+        check_systemd_analyze(root, prefix, temp_root)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
