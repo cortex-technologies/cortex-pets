@@ -14,6 +14,8 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
+The window test runs at 100%, 125%, 150% and 200% screen scale. Look at new drawing code at more than one scale: `QT_SCALE_FACTOR=1.25 cortex-pets-window --demo`.
+
 Tests use temporary directories and environment variables and must not touch the real home directory.
 
 ## Building the package

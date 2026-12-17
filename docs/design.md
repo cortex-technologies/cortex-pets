@@ -110,7 +110,7 @@ State kept on disk in `$XDG_STATE_HOME/cortex-pets/state.json` (default `~/.loca
 
 ## Windows
 
-One window per tool, 320 x 262: a 168 px scene without any text, and text below it. Frameless, always on top, outside the tiling manager, never takes focus. Runs through XWayland because Wayland lets no program place or raise its own window.
+One window per tool, 320 x 264: a 168 px scene without any text, and text below it. Both heights are multiples of 4, so they stay whole pixels at 125%, 150% and 175% screen scale. Frameless, always on top, outside the tiling manager, never takes focus. Runs through XWayland because Wayland lets no program place or raise its own window.
 
 **Pages.** Each session is a page in the order the sessions appeared, with a row of dots when there is more than one. Swipe sideways with two fingers, or click the arrows that appear under the mouse. Dragging moves the window.
 
@@ -129,7 +129,13 @@ One window per tool, 320 x 262: a 168 px scene without any text, and text below 
 
 The window never leaves a page you chose while that session still works, except by your own action.
 
-**Asleep.** No pages: the creature lies still, breathing, with a few z. About 4 frames per second, text "Sleeping". Nothing is drawn while the screen is locked.
+**Asleep.** No pages: the creature lies still, breathing, with a few z. About 8 frames per second, text "Sleeping". Nothing is drawn while the screen is locked.
+
+**Movement.** 25 frames per second, 60 while a page slides. The scenery is redrawn 10 times per second into a picture that the creatures are drawn over, which keeps the cost down.
+- Creatures speed up and slow down instead of starting and stopping, and rest a moment where they arrive.
+- Changing mood eases from one pose to the next. Repeating movements count their own progress, so a faster mood never makes a limb jump.
+- Crab legs follow the distance walked, and stand still when the crab does.
+- A whale leans into its path and turns round in about a third of a second.
 
 **Buttons.** `−` hides the window until that tool's next prompt. `×` hides it until `cortex-pets show`.
 

@@ -9,7 +9,7 @@ Small floating windows with a creature that plays while your coding agents work.
 The package is for Ubuntu 24.04 and newer on amd64 and uses the system's Qt.
 
 ```bash
-sudo apt install ./cortex-pets_0.1.0_amd64.deb
+sudo apt install ./cortex-pets_0.1.1_amd64.deb
 ```
 
 Installing does not start the service or change any settings.

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -10,6 +11,11 @@ import sys
 import tempfile
 import threading
 import time
+
+CMAKE_LISTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CMakeLists.txt")
+with open(CMAKE_LISTS, encoding="utf-8") as cmake_file:
+    VERSION = re.search(r"VERSION (\d+\.\d+\.\d+)", cmake_file.read().split("project(")[1]).group(1)
+
 
 CLI = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else "cortex-pets"
 
@@ -267,7 +273,7 @@ def main():
             timeout=3.0,
             message="claude session",
         )
-        assert snapshot["version"] == "0.1.0"
+        assert snapshot["version"] == VERSION
         session = [x for x in snapshot["sessions"] if x["id"] == "claude-s1"][0]
         assert session["pet"] == "claude" and session["state"] == "working"
         assert session["project"] == "Mapping"
@@ -301,7 +307,7 @@ def main():
         subscriber = LineConnection(socket_path)
         subscriber.send_json({"command": "subscribe"})
         initial = json.loads(subscriber.read_line())
-        assert initial["type"] == "state" and initial["version"] == "0.1.0"
+        assert initial["type"] == "state" and initial["version"] == VERSION
         assert any(x["id"] == "claude-s1" for x in initial["sessions"])
 
         writer = LineConnection(socket_path)
@@ -567,7 +573,7 @@ def main():
         result = run_cli(["status", "extra"], off_env)
         assert result.returncode == 2 and "help status" in result.stderr
         result = run_cli(["--version"], off_env)
-        assert result.returncode == 0 and "0.1.0" in result.stdout
+        assert result.returncode == 0 and VERSION in result.stdout
         result = run_cli(["--help"], off_env)
         assert result.returncode == 0 and "Usage: cortex-pets" in result.stdout
         assert "See 'cortex-pets help <command>' for more." in result.stdout
