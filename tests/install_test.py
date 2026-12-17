@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import gzip
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -83,6 +85,68 @@ def check_systemd_analyze(root, prefix, temp_root):
         return
 
 
+def help_commands(binary):
+    result = run([str(binary), "--help"])
+    assert result.returncode == 0, result.stdout + result.stderr
+    commands = []
+    in_commands = False
+    for line in result.stdout.splitlines():
+        if line.strip() == "Commands:":
+            in_commands = True
+            continue
+        if not in_commands:
+            continue
+        if not line.strip() or not line.startswith("  ") or line.strip().endswith(":"):
+            break
+        first = line.strip().split()[0]
+        for name in first.split(","):
+            if name:
+                commands.append(name)
+    assert commands, result.stdout
+    return commands
+
+
+def man_text(installed_gz, temp_root):
+    output = temp_root / "cortex-pets.1"
+    output.write_bytes(gzip.decompress(installed_gz.read_bytes()))
+    return output
+
+
+def check_man_page(root, temp_root, binary):
+    installed = root / "share/man/man1/cortex-pets.1.gz"
+    page = man_text(installed, temp_root)
+    text = page.read_text()
+    sections = [
+        "NAME",
+        "SYNOPSIS",
+        "DESCRIPTION",
+        "COMMANDS",
+        "OPTIONS",
+        "EXIT STATUS",
+        "FILES",
+        "ENVIRONMENT",
+        "EXAMPLES",
+        "SEE ALSO",
+    ]
+    for section in sections:
+        assert re.search(r"^\.SH " + re.escape(section) + r"$", text, re.MULTILINE), section
+    for option in ("\\-\\-json", "\\-\\-remove", "\\-\\-all", "\\-h", "\\-\\-help", "\\-V", "\\-\\-version"):
+        assert option in text, option
+    for command in help_commands(binary):
+        assert re.search(r"\b" + re.escape(command) + r"\b", text), command
+    man = shutil.which("man")
+    if man is not None:
+        result = run([man, "--warnings", "-l", str(page)])
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stderr == "", result.stderr
+        return
+    groff = shutil.which("groff")
+    if groff is not None:
+        result = run([groff, "-man", "-ww", "-z", str(page)])
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert result.stderr == "", result.stderr
+
+
 def main():
     if len(sys.argv) != 4:
         return 2
@@ -98,10 +162,12 @@ def main():
             "bin/cortex-pets": 0o755,
             "libexec/cortex-pets/cortex-pets-window": 0o755,
             "lib/systemd/user/cortex-pets.service": 0o644,
+            "share/man/man1/cortex-pets.1.gz": 0o644,
             "share/doc/cortex-pets/copyright": 0o644,
         }
         check_files(root, expected_files)
         check_unit(root, prefix)
+        check_man_page(root, temp_root, root / "bin/cortex-pets")
         check_systemd_analyze(root, prefix, temp_root)
     return 0
 

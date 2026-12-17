@@ -1,0 +1,166 @@
+.TH CORTEX-PETS 1 "December 2026" "cortex-pets @PROJECT_VERSION@" "User Commands"
+.SH NAME
+cortex-pets \- small windows that show what your coding agents do
+.SH SYNOPSIS
+.B cortex-pets
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+.B cortex-pets
+shows small floating windows with a creature that plays while a coding agent
+works: a crab for Claude Code and a whale for Command Code. A background user
+service watches the agents, and the windows show what it knows.
+.PP
+The service is started with
+.B cortex-pets start
+and controlled through the systemd user unit
+.BR cortex-pets.service .
+The windows are drawn by a separate program, started by the service.
+.SH COMMANDS
+.TP
+.B start
+Start the service now.
+.TP
+.B stop
+Stop the service now.
+.TP
+.B enable
+Start the service at login.
+.TP
+.B disable
+Do not start the service at login.
+.TP
+.B status
+Show the service, windows and sessions. Exits with status 3 if the service is
+off.
+.TP
+.B show
+.RI [ pet ]
+Show the windows; needs the service. The optional
+.I pet
+is
+.B claude
+or
+.BR cmd .
+.TP
+.B hide
+.RI [ pet ]
+Hide the windows until shown again; needs the service. The optional
+.I pet
+is
+.B claude
+or
+.BR cmd .
+.TP
+.B demo
+Show the window demo. Works with or without the service.
+.TP
+.B setup
+.RI [ \-\-remove ]
+.RI [ \-\-all ]
+.RI [ tool ]
+Connect a tool, or disconnect it with
+.BR \-\-remove .
+The tool is
+.B claude
+or
+.BR cmd .
+.TP
+.B help
+.RI [ command ]
+Show help for a command.
+.PP
+The internal commands
+.B daemon
+and
+.B notify
+are used by the service and the hooks and are not meant to be typed.
+.SH OPTIONS
+.TP
+.B \-\-json
+With
+.BR status ,
+print the raw snapshot as JSON.
+.TP
+.B \-\-remove
+With
+.BR setup ,
+disconnect the tool.
+.TP
+.B \-\-all
+With
+.B setup \-\-remove
+and without a tool, disconnect every tool.
+.TP
+.BR \-h ", " \-\-help
+Show help.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Failure.
+.TP
+.B 2
+Wrong usage.
+.TP
+.B 3
+The service is not running.
+.SH FILES
+.TP
+.I ~/.claude/settings.json
+Claude Code settings, changed by
+.BR "setup claude" .
+When
+.B CLAUDE_CONFIG_DIR
+is set, its
+.I settings.json
+is used instead.
+.TP
+.I ~/.commandcode/mods/cortex-pets.ts
+The Command Code mod, written by
+.BR "setup cmd" .
+.TP
+.I ~/.local/state/cortex-pets/
+Service state and window positions. When
+.B XDG_STATE_HOME
+is set, its
+.I cortex-pets
+directory is used instead.
+.TP
+.I $XDG_RUNTIME_DIR/cortex-pets/socket
+The Unix stream socket of the service. When
+.B XDG_RUNTIME_DIR
+is unset,
+.I /run/user/<uid>/cortex-pets/socket
+is used.
+.SH ENVIRONMENT
+.TP
+.B CLAUDE_CONFIG_DIR
+Directory of Claude Code settings, default
+.IR ~/.claude .
+.TP
+.B XDG_STATE_HOME
+Base directory for state, default
+.IR ~/.local/state .
+.TP
+.B XDG_RUNTIME_DIR
+Base directory for the runtime socket, default
+.IR /run/user/<uid> .
+.SH EXAMPLES
+.nf
+cortex-pets demo
+cortex-pets setup claude
+cortex-pets setup cmd
+cortex-pets enable
+cortex-pets start
+cortex-pets status
+cortex-pets status \-\-json
+cortex-pets setup \-\-remove \-\-all
+.fi
+.SH SEE ALSO
+.BR systemctl (1)
