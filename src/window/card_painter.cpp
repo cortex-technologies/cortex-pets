@@ -4,6 +4,7 @@
 
 #include <QColor>
 #include <QFontMetrics>
+#include <QPainterPath>
 #include <QPen>
 #include <QPointF>
 #include <QPolygonF>
@@ -158,6 +159,21 @@ int foot_width(std::size_t pages) {
         reserved = QFontMetrics(font).horizontalAdvance(text);
     }
     return total - reserved - 10;
+}
+
+void round_corners(QPainter& painter) {
+    static const QPainterPath outside = [] {
+        QRectF card(0, 0, kWidth, kHeight);
+        QPainterPath square;
+        square.addRect(card);
+        QPainterPath rounded;
+        rounded.addRoundedRect(card, 18, 18);
+        return square.subtracted(rounded);
+    }();
+    painter.save();
+    painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+    painter.fillPath(outside, Qt::black);
+    painter.restore();
 }
 
 void paint_controls(QPainter& painter, bool hovered, std::size_t current, std::size_t count) {

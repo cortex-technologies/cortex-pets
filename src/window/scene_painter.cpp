@@ -104,11 +104,9 @@ void sea_moving(QPainter& p, double t) {
             << QPointF(x - 52, kSceneHeight - 20);
         p.drawPolygon(ray);
     }
-    QPainterPath wave(QPointF(1, 18));
-    wave.quadTo(1, 1, 18, 1);
-    wave.lineTo(kWidth - 18, 1);
-    wave.quadTo(kWidth - 1, 1, kWidth - 1, 18);
-    for (int x = kWidth - 1; x > 0; x -= 12) {
+    QPainterPath wave(QPointF(0, 0));
+    wave.lineTo(kWidth, 0);
+    for (int x = kWidth; x > -12; x -= 12) {
         wave.lineTo(x, 18 + std::sin(x * .045 + t * 1.4) * 3);
     }
     p.fillPath(wave, kWaveColor);
@@ -140,7 +138,7 @@ void beach_moving(QPainter& p, double t) {
     p.fillPath(foam, kFoamColor);
     p.setPen(kEdgePen);
     p.setBrush(Qt::NoBrush);
-    QPainterPath edge(QPointF(1, 97 + reach + std::sin(t) * 2.5));
+    QPainterPath edge(QPointF(0, 97 + reach + std::sin(t) * 2.5));
     for (int x = 16; x < kWidth; x += 16) {
         edge.lineTo(x, 97 + reach + std::sin(x * .05 + t) * 2.5);
     }

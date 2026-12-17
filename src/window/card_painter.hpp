@@ -17,6 +17,7 @@ void paint_words(QPainter& painter, const Palette& palette, const QFont& font, c
 void paint_dots(QPainter& painter, const Palette& palette, const QFont& font, const std::vector<view::PageDot>& dots,
                 double time);
 int foot_width(std::size_t pages);
+void round_corners(QPainter& painter);
 void paint_controls(QPainter& painter, bool hovered, std::size_t current, std::size_t count);
 
 }

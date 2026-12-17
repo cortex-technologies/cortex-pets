@@ -16,10 +16,8 @@
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPixmap>
 #include <QPoint>
-#include <QRegion>
 #include <QScreen>
 #include <QShowEvent>
 #include <QSize>
@@ -317,16 +315,9 @@ struct PetWindow::Impl : QObject {
         picture.fill(Qt::transparent);
         QPainter painter(&picture);
         painter.setRenderHint(QPainter::Antialiasing);
-        QPainterPath card;
-        card.addRoundedRect(QRectF(.5, .5, kWidth - 1, kHeight - 1), 18, 18);
-        painter.fillPath(card, palette_for(kind).card);
-        painter.save();
-        painter.setClipPath(card);
-        painter.save();
+        painter.fillRect(QRectF(0, 0, kWidth, kHeight), palette_for(kind).card);
         painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight), Qt::IntersectClip);
         paint_backdrop(painter, kind);
-        painter.restore();
-        painter.restore();
         painter.end();
         backdrop_cache = std::move(picture);
         has_backdrop = true;
@@ -359,13 +350,6 @@ struct PetWindow::Impl : QObject {
         if (locked)
             return;
         painter.setRenderHint(QPainter::Antialiasing);
-        static const QRegion card_region = [] {
-            QPainterPath shape;
-            shape.addRoundedRect(QRectF(.5, .5, kWidth - 1, kHeight - 1), 18, 18);
-            return QRegion(shape.toFillPolygon().toPolygon());
-        }();
-        painter.save();
-        painter.setClipRegion(card_region, Qt::IntersectClip);
         ensure_backdrop();
         QRect scene_rect(0, 0, kWidth, kSceneHeight);
         QRect text_rect(0, kSceneHeight, kWidth, kHeight - kSceneHeight);
@@ -405,7 +389,7 @@ struct PetWindow::Impl : QObject {
             if (!dots.empty())
                 paint_dots(painter, palette, owner->font(), dots, animation_time);
         }
-        painter.restore();
+        round_corners(painter);
     }
 
     void press(QMouseEvent* event) {
@@ -545,7 +529,7 @@ void PetWindow::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void PetWindow::wheelEvent(QWheelEvent* event) {
-    if (impl_->locked || event->inverted()) {
+    if (impl_->locked) {
         event->accept();
         return;
     }

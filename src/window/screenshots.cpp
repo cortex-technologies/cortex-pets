@@ -12,7 +12,6 @@
 #include <QFont>
 #include <QImage>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPen>
 #include <QRectF>
 #include <QString>
@@ -82,11 +81,7 @@ void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const st
     view::Label label =
         current_session ? view::page_label(*current_session, sessions, label_time) : view::sleeping_label();
     QFont font;
-    QPainterPath card;
-    card.addRoundedRect(QRectF(.5, .5, kWidth - 1, kHeight - 1), 18, 18);
-    painter.fillPath(card, palette.card);
-    painter.save();
-    painter.setClipPath(card);
+    painter.fillRect(QRectF(0, 0, kWidth, kHeight), palette.card);
     painter.save();
     painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight), Qt::IntersectClip);
     paint_backdrop(painter, kind);
@@ -113,7 +108,7 @@ void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const st
     painter.restore();
     paint_words(painter, palette, font, label, foot_width(sessions.size()));
     paint_dots(painter, palette, font, dots, time);
-    painter.restore();
+    round_corners(painter);
 }
 
 QImage render_image(scene::Kind kind, const Stage& stage, const std::vector<Session>& sessions,

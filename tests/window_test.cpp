@@ -1,15 +1,21 @@
 #include "scene/scene.hpp"
 #include "window/layout.hpp"
+#include "window/pet_window.hpp"
 #include "window/position_store.hpp"
 #include "window/stage.hpp"
 
 #include "core/paths.hpp"
 
+#include <QApplication>
+#include <QImage>
+#include <QPixmap>
+#include <QWheelEvent>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <vector>
 
 #include <unistd.h>
 
@@ -254,13 +260,83 @@ void test_positions() {
     std::filesystem::remove_all(home);
 }
 
+std::vector<Session> two_pages() {
+    std::vector<Session> sessions(2);
+    sessions[0].id = "one";
+    sessions[0].project = "first project";
+    sessions[1].id = "two";
+    sessions[1].project = "second project";
+    for (Session& session : sessions) {
+        session.state = "working";
+        session.mood = "work";
+        session.step = session.project;
+        session.said = session.project;
+    }
+    return sessions;
 }
 
+QImage words_of(PetWindow& window) {
+    QRect words(kPadding, kSceneHeight, 200, 60);
+    return window.grab(words).toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
 
-int main() {
+void wheel(PetWindow& window, int pixels_x, bool inverted) {
+    QWheelEvent event(QPointF(100, 100), QPointF(100, 100), QPoint(pixels_x, 0), QPoint(), Qt::NoButton, Qt::NoModifier,
+                      Qt::ScrollUpdate, inverted);
+    QApplication::sendEvent(&window, &event);
+}
+
+void test_inverted_wheel() {
+    for (bool inverted : {false, true}) {
+        for (int direction : {-1, 1}) {
+            PetWindow window(scene::Kind::Crab, true);
+            window.set_sessions(two_pages(), 10);
+            window.show();
+            QImage before = words_of(window);
+            wheel(window, direction * 80, inverted);
+            bool changed = words_of(window) != before;
+            check(changed == (direction > 0), inverted ? "inverted wheel" : "plain wheel");
+        }
+    }
+}
+
+void test_corners() {
+    for (scene::Kind kind : {scene::Kind::Crab, scene::Kind::Whale}) {
+        PetWindow window(kind, true);
+        window.set_sessions(two_pages(), 10);
+        window.show();
+        QImage image = window.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        int width = image.width();
+        int height = image.height();
+        int soft[4] = {0, 0, 0, 0};
+        for (int y = 0; y < 18; ++y) {
+            for (int x = 0; x < 18; ++x) {
+                QPoint corners[4] = {{x, y}, {width - 1 - x, y}, {x, height - 1 - y}, {width - 1 - x, height - 1 - y}};
+                for (int i = 0; i < 4; ++i) {
+                    int alpha = qAlpha(image.pixel(corners[i]));
+                    if (alpha > 0 && alpha < 255)
+                        ++soft[i];
+                }
+            }
+        }
+        for (int count : soft) {
+            check(count >= 12, "corner is smooth");
+        }
+        check(qAlpha(image.pixel(0, 0)) == 0, "corner is empty");
+        check(qAlpha(image.pixel(width / 2, 0)) == 255, "top edge is solid");
+        check(qAlpha(image.pixel(width / 2, height - 1)) == 255, "bottom edge is solid");
+    }
+}
+
+}
+
+int main(int argc, char** argv) {
+    QApplication app(argc, argv);
     test_hit_test();
     test_stage();
     test_positions();
+    test_inverted_wheel();
+    test_corners();
     if (failures)
         return 1;
     return 0;
