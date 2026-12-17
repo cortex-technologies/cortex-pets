@@ -19,6 +19,7 @@ namespace pets::window {
 namespace {
 
 const QColor kControlBg(20, 20, 35, 150);
+constexpr double kRestingControls = .7;
 const QColor kWhite("white");
 const QPen kControlPen(kWhite, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 
@@ -56,7 +57,7 @@ void paint_words(QPainter& painter, const Palette& palette, const QFont& font, c
     painter.setFont(bold);
     painter.setPen(palette.loud);
     QString headline = QString::fromStdString(label.headline);
-    painter.drawText(QRectF(kPadding, kSceneHeight + 8, width, 18), Qt::AlignVCenter,
+    painter.drawText(QRectF(kPadding, kHeadlineTop, width, 18), Qt::AlignVCenter,
                      QFontMetrics(bold).elidedText(headline, Qt::ElideRight, width));
     painter.setFont(small);
     painter.setPen(palette.soft);
@@ -84,12 +85,12 @@ void paint_words(QPainter& painter, const Palette& palette, const QFont& font, c
         lines.append(combined);
     }
     for (int i = 0; i < lines.size(); ++i) {
-        painter.drawText(QRectF(kPadding, kSceneHeight + 30 + i * 16, width, 16), Qt::AlignVCenter,
+        painter.drawText(QRectF(kPadding, kSaidTop + i * kLineHeight, width, kLineHeight), Qt::AlignVCenter,
                          metrics.elidedText(lines[i], Qt::ElideRight, width));
     }
     painter.setPen(palette.faint);
     int footer = std::max(0, foot_width);
-    painter.drawText(QRectF(kPadding, kHeight - 24, footer, 16), Qt::AlignVCenter,
+    painter.drawText(QRectF(kPadding, kFootTop, footer, kLineHeight), Qt::AlignVCenter,
                      metrics.elidedText(QString::fromStdString(label.foot), Qt::ElideRight, footer));
     painter.restore();
 }
@@ -111,7 +112,7 @@ void paint_dots(QPainter& painter, const Palette& palette, const QFont& font, co
         painter.setFont(small);
         painter.setPen(palette.loud);
         QString counter = QString("%1 / %2").arg(current + 1).arg(dots.size());
-        painter.drawText(QRectF(kPadding, kHeight - 24, kWidth - 2 * kPadding, 16),
+        painter.drawText(QRectF(kPadding, kFootTop, kWidth - 2 * kPadding, kLineHeight),
                          static_cast<int>(Qt::AlignRight | Qt::AlignVCenter), counter);
         painter.restore();
         return;
@@ -184,6 +185,7 @@ void paint_controls(QPainter& painter, bool hovered, std::size_t current, std::s
     if (hovered && current + 1 < count) {
         arrow(painter, kWidth - 17, true);
     }
+    painter.setOpacity(hovered ? 1 : kRestingControls);
     painter.setPen(Qt::NoPen);
     painter.setBrush(kControlBg);
     painter.drawEllipse(QPointF(kWidth - 19, 19), 10, 10);

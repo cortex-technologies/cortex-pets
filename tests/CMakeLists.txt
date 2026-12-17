@@ -45,6 +45,13 @@ add_test(NAME tracker COMMAND test_tracker)
 add_executable(test_window window_test.cpp)
 target_link_libraries(test_window PRIVATE pets_window)
 add_test(NAME window COMMAND test_window)
+foreach(scale 1.25 1.5 2)
+    add_test(NAME window_scale_${scale} COMMAND test_window)
+    set_tests_properties(
+        window_scale_${scale}
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}"
+    )
+endforeach()
 set_tests_properties(
     window
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"

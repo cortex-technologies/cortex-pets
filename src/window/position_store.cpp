@@ -64,7 +64,7 @@ QPoint default_position(scene::Kind kind, QRect available, bool demo) {
         x -= kWidth + 16;
     }
     if (demo) {
-        y -= 278;
+        y -= kHeight + 16;
     }
     return QPoint(x, y);
 }

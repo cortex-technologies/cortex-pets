@@ -8,6 +8,7 @@
 #include <QPen>
 #include <QPointF>
 #include <QPolygonF>
+#include <QRadialGradient>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -19,7 +20,9 @@
 namespace pets::window {
 namespace {
 
-const QColor kRayColor(255, 255, 255, 18);
+const QPointF kSun(kWidth * .72, 66);
+const QColor kCloudColor(255, 246, 234, 150);
+const QColor kWetSandColor(214, 178, 130, 110);
 const QColor kWaveColor("#e4f6ff");
 const QColor kPlantGreen("#3fae83");
 const QColor kPlantDark("#2f9470");
@@ -43,6 +46,27 @@ QPainterPath make_path(QPointF start, std::initializer_list<std::array<double, 6
     return p;
 }
 
+QPainterPath ground(double height, double swell, double stretch, double offset) {
+    QPainterPath p(QPointF(0, kSceneHeight));
+    for (int x = 0; x < kWidth + 8; x += 8) {
+        p.lineTo(x, kSceneHeight - height - std::sin(x * stretch + offset) * swell);
+    }
+    p.lineTo(kWidth, kSceneHeight);
+    p.closeSubpath();
+    return p;
+}
+
+void coral(QPainter& p, double x, double y, double size, const QColor& color) {
+    p.setPen(QPen(color, 4 * size, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    for (const auto& [dx, dy] : {QPointF(0, -17), QPointF(-9, -12), QPointF(9, -13)}) {
+        QPainterPath branch(QPointF(x, y));
+        branch.quadTo(x + dx * size, y - 4 * size, x + dx * size, y + dy * size);
+        p.drawPath(branch);
+    }
+    p.setPen(Qt::NoPen);
+}
+
 void sea_still(QPainter& p) {
     QLinearGradient water(0, 0, 0, kSceneHeight);
     water.setColorAt(0, QColor("#8fd3f4"));
@@ -51,37 +75,49 @@ void sea_still(QPainter& p) {
     p.setPen(Qt::NoPen);
     p.setBrush(water);
     p.drawRect(QRectF(0, 0, kWidth, kSceneHeight));
-    QPainterPath sand(QPointF(0, kSceneHeight));
-    for (int x = 0; x < kWidth + 8; x += 8) {
-        sand.lineTo(x, kSceneHeight - 13 - std::sin(x * .021 + 1) * 5);
+    p.fillPath(ground(31, 9, .027, 3.4), QColor(38, 84, 160, 120));
+    p.fillPath(ground(21, 6, .034, .6), QColor(33, 72, 143, 150));
+    QLinearGradient sand(0, kSceneHeight - 19, 0, kSceneHeight);
+    sand.setColorAt(0, QColor("#efdcb0"));
+    sand.setColorAt(1, QColor("#d9bd88"));
+    coral(p, 262, kSceneHeight - 9, 1, QColor("#f08fa0"));
+    p.fillPath(ground(13, 5, .021, 1), sand);
+    p.setBrush(QColor("#cdb07c"));
+    for (const QPointF& stone : {QPointF(84, 160), QPointF(143, 163), QPointF(206, 164), QPointF(249, 162)}) {
+        p.drawEllipse(stone, 2.4, 1.3);
     }
-    sand.lineTo(kWidth, kSceneHeight);
-    p.fillPath(sand, QColor("#e6cf9f"));
 }
 
 void beach_still(QPainter& p) {
-    QLinearGradient sky(0, 0, 0, 74);
+    QLinearGradient sky(0, 0, 0, 70);
     sky.setColorAt(0, QColor("#f9d9b8"));
     sky.setColorAt(.6, QColor("#fbc49b"));
     sky.setColorAt(1, QColor("#f7a98a"));
     p.setPen(Qt::NoPen);
     p.setBrush(sky);
-    p.drawRect(QRectF(0, 0, kWidth, 76));
-    const std::pair<double, int> suns[] = {{34, 60}, {25, 255}};
-    for (const auto& sun : suns) {
-        p.setBrush(QColor(255, 243, 214, sun.second));
-        p.drawEllipse(QPointF(kWidth * .72, 66), sun.first, sun.first);
-    }
+    p.drawRect(QRectF(0, 0, kWidth, 70));
+    QRadialGradient glow(kSun, 62);
+    glow.setColorAt(0, QColor(255, 243, 214, 190));
+    glow.setColorAt(.45, QColor(255, 243, 214, 80));
+    glow.setColorAt(1, QColor(255, 243, 214, 0));
+    p.setBrush(glow);
+    p.drawEllipse(kSun, 62, 62);
+    p.setBrush(QColor("#fff3d6"));
+    p.drawEllipse(kSun, 25, 25);
     QLinearGradient water(0, 66, 0, 94);
-    water.setColorAt(0, QColor("#e58f7d"));
+    water.setColorAt(0, QColor("#e99a84"));
+    water.setColorAt(.35, QColor("#b3a79f"));
     water.setColorAt(1, QColor("#7fb7bd"));
     p.setBrush(water);
     p.drawRect(QRectF(0, 66, kWidth, 34));
-    p.setBrush(QColor("#f3dcb4"));
+    QLinearGradient sand(0, 88, 0, kSceneHeight);
+    sand.setColorAt(0, QColor("#f6e2be"));
+    sand.setColorAt(1, QColor("#eed3a5"));
+    p.setBrush(sand);
     p.drawRect(QRectF(0, 88, kWidth, kSceneHeight - 88));
-    p.setBrush(QColor("#e5c896"));
-    for (const QPointF& stone : {QPointF(24, 120), QPointF(70, 158), QPointF(150, 152), QPointF(214, 162),
-                                 QPointF(262, 112), QPointF(298, 150), QPointF(110, 108)}) {
+    p.setBrush(QColor("#dfc08c"));
+    for (const QPointF& stone : {QPointF(24, 124), QPointF(70, 158), QPointF(150, 154), QPointF(214, 162),
+                                 QPointF(262, 120), QPointF(298, 150), QPointF(110, 118)}) {
         p.drawEllipse(stone, 2.4, 1.3);
     }
     p.setBrush(QColor("#f5a3a0"));
@@ -94,55 +130,107 @@ void beach_still(QPainter& p) {
     p.drawPolygon(star);
 }
 
-void sea_moving(QPainter& p, double t) {
-    p.setPen(Qt::NoPen);
-    p.setBrush(kRayColor);
-    for (int i = 0; i < 3; ++i) {
-        double x = 50 + i * 100 + std::sin(t * .3 + i) * 14;
-        QPolygonF ray;
-        ray << QPointF(x, 0) << QPointF(x + 26, 0) << QPointF(x - 6, kSceneHeight - 20)
-            << QPointF(x - 52, kSceneHeight - 20);
-        p.drawPolygon(ray);
-    }
+QPainterPath surface(double t, double depth, double speed, double offset) {
     QPainterPath wave(QPointF(0, 0));
     wave.lineTo(kWidth, 0);
-    for (int x = kWidth; x > -12; x -= 12) {
-        wave.lineTo(x, 18 + std::sin(x * .045 + t * 1.4) * 3);
+    for (int x = kWidth; x > -8; x -= 8) {
+        wave.lineTo(x, depth + std::sin(x * .045 + t * speed + offset) * 3);
     }
-    p.fillPath(wave, kWaveColor);
+    wave.closeSubpath();
+    return wave;
+}
+
+void sea_moving(QPainter& p, double t) {
+    p.setPen(Qt::NoPen);
+    for (int i = 0; i < 3; ++i) {
+        double x = 50 + i * 100 + std::sin(t * .3 + i) * 14;
+        double strength = 42 + 16 * std::sin(t * .5 + i * 2.1);
+        QLinearGradient light(0, 0, 0, kSceneHeight - 14);
+        light.setColorAt(0, QColor(255, 255, 255, static_cast<int>(strength)));
+        light.setColorAt(1, QColor(255, 255, 255, 0));
+        p.setBrush(light);
+        QPolygonF ray;
+        ray << QPointF(x, 0) << QPointF(x + 26, 0) << QPointF(x - 2, kSceneHeight - 14)
+            << QPointF(x - 62, kSceneHeight - 14);
+        p.drawPolygon(ray);
+    }
+    p.fillPath(surface(t, 22, .9, 2), QColor(228, 246, 255, 90));
+    p.fillPath(surface(t, 16, 1.4, 0), kWaveColor);
     p.setBrush(Qt::NoBrush);
     struct Plant {
         double x;
         double tall;
-        int color;
+        const QPen& pen;
     };
-    const Plant plants[] = {{26, 34, 0}, {38, 24, 1}, {kWidth - 40, 30, 0}};
+    const Plant plants[] = {{26, 34, kPlantGreenPen}, {38, 24, kPlantDarkPen}, {kWidth - 34, 30, kPlantGreenPen}};
     for (const Plant& plant : plants) {
         double x = plant.x;
         double tall = plant.tall;
         double sway = std::sin(t * 1.3 + x) * 6;
-        p.setPen(plant.color == 0 ? kPlantGreenPen : kPlantDarkPen);
+        p.setPen(plant.pen);
         p.drawPath(make_path({x, kSceneHeight - 9}, {{x - 8, kSceneHeight - tall * .5, x + 8 + sway,
                                                       kSceneHeight - tall * .8, x + sway, kSceneHeight - 9 - tall}}));
     }
 }
 
-void beach_moving(QPainter& p, double t) {
-    QPainterPath foam(QPointF(0, 84));
-    double reach = std::sin(t * .8) * 4;
-    for (int x = 0; x < kWidth + 16; x += 16) {
-        foam.lineTo(x, 97 + reach + std::sin(x * .05 + t) * 2.5);
-    }
-    foam.lineTo(kWidth, 84);
+void cloud(QPainter& p, double x, double y, double size) {
+    QPainterPath shape;
+    shape.setFillRule(Qt::WindingFill);
+    shape.addRoundedRect(QRectF(x - 24 * size, y - 5 * size, 48 * size, 10 * size), 5 * size, 5 * size);
+    shape.addEllipse(QPointF(x - 8 * size, y - 5 * size), 9 * size, 8 * size);
+    shape.addEllipse(QPointF(x + 7 * size, y - 4 * size), 7 * size, 6 * size);
+    p.fillPath(shape, kCloudColor);
+}
+
+double drift(double start, double speed, double t) {
+    double span = kWidth + 80;
+    return std::fmod(start + speed * t, span) - 40;
+}
+
+void sailboat(QPainter& p, double x, double y, double tilt) {
+    p.save();
+    p.translate(x, y);
+    p.rotate(tilt);
     p.setPen(Qt::NoPen);
-    p.fillPath(foam, kFoamColor);
+    p.setBrush(QColor("#fff6ea"));
+    p.drawPolygon(QPolygonF({QPointF(1, -17), QPointF(1, -3), QPointF(10, -3)}));
+    p.setBrush(QColor("#f6cdb6"));
+    p.drawPolygon(QPolygonF({QPointF(-1, -14), QPointF(-1, -3), QPointF(-7, -3)}));
+    p.setBrush(QColor("#a9604a"));
+    p.drawPolygon(QPolygonF({QPointF(-9, -2), QPointF(11, -2), QPointF(7, 3), QPointF(-6, 3)}));
+    p.restore();
+}
+
+QPainterPath shoreline(double t, double reach, double top) {
+    QPainterPath p(QPointF(0, top));
+    for (int x = 0; x <= kWidth; x += 8) {
+        p.lineTo(x, reach + std::sin(x * .05 + t) * 2.5);
+    }
+    p.lineTo(kWidth, top);
+    p.closeSubpath();
+    return p;
+}
+
+void beach_moving(QPainter& p, double t) {
+    cloud(p, drift(90, 1.6, t), 26, 1);
+    cloud(p, drift(250, 1.1, t), 42, .7);
+    sailboat(p, drift(108, .7, t), 72 + std::sin(t * 1.1) * .8, std::sin(t * .9) * 3);
+    p.setPen(Qt::NoPen);
+    for (int i = 0; i < 5; ++i) {
+        double shimmer = .5 + .5 * std::sin(t * 1.7 + i * 1.9);
+        double half = (20 - i * 2.4) * (.55 + .45 * shimmer);
+        p.setBrush(QColor(255, 243, 214, static_cast<int>(60 + 110 * shimmer)));
+        p.drawRoundedRect(QRectF(kSun.x() - half + std::sin(t + i) * 2, 69 + i * 4.2, half * 2, 1.6), .8, .8);
+    }
+    double reach = 97 + std::sin(t * .8) * 4;
+    p.fillPath(shoreline(t * .5 + 1, 105.5, 92), kWetSandColor);
+    p.fillPath(shoreline(t, reach, 86), kFoamColor);
     p.setPen(kEdgePen);
     p.setBrush(Qt::NoBrush);
-    QPainterPath edge(QPointF(0, 97 + reach + std::sin(t) * 2.5));
-    for (int x = 16; x < kWidth; x += 16) {
-        edge.lineTo(x, 97 + reach + std::sin(x * .05 + t) * 2.5);
+    QPainterPath edge(QPointF(-4, reach + std::sin(t - .2) * 2.5));
+    for (int x = 4; x <= kWidth + 4; x += 8) {
+        edge.lineTo(x, reach + std::sin(x * .05 + t) * 2.5);
     }
-    edge.lineTo(kWidth - 1, 97 + reach + std::sin(kWidth * .05 + t) * 2.5);
     p.drawPath(edge);
 }
 
@@ -161,13 +249,13 @@ void sleeping_letters(QPainter& p, const scene::Creature& m, double time) {
         double opacity = .85 * std::sin(std::numbers::pi * phase);
         if (opacity <= 0)
             continue;
-        double x = m.at().x + side * (30 * size + 10 * phase);
+        double x = m.at().x + side * (30 * size + 22 * phase);
         if (x > 300 || x < 20) {
             side = -side;
-            x = m.at().x + side * (30 * size + 10 * phase);
+            x = m.at().x + side * (30 * size + 22 * phase);
         }
-        double y = m.middle() - 20 * size - 30 * phase;
-        double half = 3 + 3 * phase;
+        double y = m.middle() - 20 * size - 40 * phase;
+        double half = 2.4 + 2.4 * phase;
         p.save();
         p.setOpacity(opacity);
         p.setPen(kLetterPen);
@@ -240,7 +328,8 @@ void paint_scene(QPainter& painter, const scene::Scene& scene, double time) {
         painter.setPen(Qt::NoPen);
         double side = std::copysign(1.0, main.face());
         for (int i = 0; i < 3; ++i) {
-            painter.setBrush(QColor(255, 255, 255, static_cast<int>(time * 2.2) % 3 == i ? 240 : 125));
+            double pulse = std::max(0.0, std::sin(time * 4 - i * 1.1));
+            painter.setBrush(QColor(255, 255, 255, static_cast<int>(125 + 120 * pulse)));
             painter.drawEllipse(
                 QPointF(main.at().x + side * (36 + i * 11), high - 38 * size + std::sin(time * 2 + i) * 2), 3.6, 3.6);
         }

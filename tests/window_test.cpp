@@ -2,6 +2,7 @@
 #include "window/layout.hpp"
 #include "window/pet_window.hpp"
 #include "window/position_store.hpp"
+#include "window/scene_painter.hpp"
 #include "window/stage.hpp"
 
 #include "core/paths.hpp"
@@ -224,18 +225,19 @@ void test_stage() {
 }
 
 void test_positions() {
-    QList<QRect> half = {QRect(0, 0, 160, 262)};
+    QList<QRect> half = {QRect(0, 0, kWidth / 2, kHeight)};
     check(mostly_visible(QPoint(0, 0), half), "exactly half visible");
-    check(!mostly_visible(QPoint(0, 0), {QRect(0, 0, 159, 262)}), "less than half visible");
+    check(!mostly_visible(QPoint(0, 0), {QRect(0, 0, kWidth / 2 - 1, kHeight)}), "less than half visible");
     check(!mostly_visible(QPoint(0, 0), {QRect(1000, 1000, 1920, 1080)}), "off screen");
     check(!mostly_visible(QPoint(500, 500), {QRect(1000, 1000, 1920, 1080)}), "off screen far");
-    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, 160, 262), QRect(160, 0, 160, 262)}), "two screens span");
-    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, 320, 131)}), "exact half height");
+    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, kWidth / 2, kHeight), QRect(kWidth / 2, 0, kWidth / 2, kHeight)}),
+          "two screens span");
+    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, kWidth, kHeight / 2)}), "exact half height");
 
     QRect available(0, 0, 1920, 1080);
-    check(default_position(scene::Kind::Whale, available, false) == QPoint(1575, 793), "whale default position");
-    check(default_position(scene::Kind::Crab, available, false) == QPoint(1239, 793), "crab default position");
-    check(default_position(scene::Kind::Whale, available, true) == QPoint(1575, 515), "demo default position");
+    check(default_position(scene::Kind::Whale, available, false) == QPoint(1575, 791), "whale default position");
+    check(default_position(scene::Kind::Crab, available, false) == QPoint(1239, 791), "crab default position");
+    check(default_position(scene::Kind::Whale, available, true) == QPoint(1575, 511), "demo default position");
 
     std::filesystem::path home =
         std::filesystem::temp_directory_path() / ("pets-window-test-" + std::to_string(::getpid()));
@@ -300,6 +302,42 @@ void test_inverted_wheel() {
     }
 }
 
+bool same_color(QColor a, QColor b) {
+    return std::abs(a.red() - b.red()) <= 3 && std::abs(a.green() - b.green()) <= 3 &&
+           std::abs(a.blue() - b.blue()) <= 3;
+}
+
+void test_proportions() {
+    for (scene::Kind kind : {scene::Kind::Crab, scene::Kind::Whale}) {
+        PetWindow window(kind, true);
+        window.set_sessions(two_pages(), 10);
+        window.show();
+        QImage image = window.grab().toImage().convertToFormat(QImage::Format_ARGB32);
+        double scale = image.devicePixelRatio();
+        QColor card = palette_for(kind).card;
+        auto color_at = [&](double x, double y) {
+            return image.pixelColor(static_cast<int>(x * scale), static_cast<int>(y * scale));
+        };
+        auto has_text = [&](double top, double bottom) {
+            for (int y = static_cast<int>(std::ceil(top * scale)); y < static_cast<int>(bottom * scale); ++y) {
+                for (int x = static_cast<int>(20 * scale); x < static_cast<int>((kWidth - 20) * scale); ++x) {
+                    if (!same_color(image.pixelColor(x, y), card))
+                        return true;
+                }
+            }
+            return false;
+        };
+        check(image.height() == qRound(kHeight * scale), "window height follows the scale");
+        check(!same_color(color_at(120, kSceneHeight - 2), card), "scene reaches its full height");
+        check(same_color(color_at(120, kSceneHeight + 2), card), "card starts below the scene");
+        check(has_text(kHeadlineTop, kHeadlineTop + 18), "headline is in its row");
+        check(!has_text(kSceneHeight + 1, kHeadlineTop), "space above the headline");
+        check(has_text(kSaidTop, kSaidTop + kLineHeight), "message is in its row");
+        check(has_text(kFootTop, kFootTop + kLineHeight), "footer is in its row");
+        check(!has_text(kFootTop + kLineHeight, kHeight - 1), "space below the footer");
+    }
+}
+
 void test_corners() {
     for (scene::Kind kind : {scene::Kind::Crab, scene::Kind::Whale}) {
         PetWindow window(kind, true);
@@ -336,6 +374,7 @@ int main(int argc, char** argv) {
     test_stage();
     test_positions();
     test_inverted_wheel();
+    test_proportions();
     test_corners();
     if (failures)
         return 1;

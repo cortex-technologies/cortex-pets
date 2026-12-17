@@ -36,6 +36,11 @@
 namespace pets::window {
 namespace {
 
+constexpr int kAwakeInterval = 40;
+constexpr double kSceneryInterval = .095;
+constexpr int kSlideInterval = 16;
+constexpr int kAsleepInterval = 125;
+
 double monotonic_seconds() {
     using Clock = std::chrono::steady_clock;
     static const Clock::time_point start = Clock::now();
@@ -95,6 +100,9 @@ struct PetWindow::Impl : QObject {
     bool has_backdrop = false;
     QSize cached_backdrop_size;
     qreal cached_backdrop_dpr = 0;
+    QPixmap scenery_cache;
+    double scenery_time = 0;
+    double scenery_phase = 0;
     QPixmap words_cache;
     bool has_words = false;
     QSize cached_words_size;
@@ -226,12 +234,11 @@ struct PetWindow::Impl : QObject {
             timer.stop();
             return;
         }
-        int interval = 66;
-        scene::Mood mood = stage.current().main().mood();
-        if (stage.sliding(now) || mood == scene::Mood::Work || mood == scene::Mood::Happy)
-            interval = 50;
+        int interval = kAwakeInterval;
+        if (stage.sliding(now))
+            interval = kSlideInterval;
         else if (stage.at_rest())
-            interval = 250;
+            interval = kAsleepInterval;
         if (!timer.isActive()) {
             paused = true;
             timer.start(interval);
@@ -325,6 +332,25 @@ struct PetWindow::Impl : QObject {
         cached_backdrop_dpr = dpr;
     }
 
+    void ensure_scenery() {
+        bool resized = scenery_cache.size() != backdrop_cache.size() ||
+                       scenery_cache.devicePixelRatio() != backdrop_cache.devicePixelRatio();
+        double age = animation_time - scenery_time;
+        if (!resized && age >= 0 && age < kSceneryInterval)
+            return;
+        bool sleeping = stage.asleep() || stage.current().main().mood() == scene::Mood::Sleep;
+        scenery_phase += std::clamp(age, 0.0, .5) * (sleeping ? .4 : 1.0);
+        scenery_time = animation_time;
+        scenery_cache = backdrop_cache;
+        QPainter painter(&scenery_cache);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.save();
+        painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight));
+        paint_surroundings(painter, kind, scenery_phase);
+        painter.restore();
+        round_corners(painter);
+    }
+
     void ensure_words() {
         QSize size = owner->size();
         qreal dpr = owner->devicePixelRatioF();
@@ -351,18 +377,14 @@ struct PetWindow::Impl : QObject {
             return;
         painter.setRenderHint(QPainter::Antialiasing);
         ensure_backdrop();
+        ensure_scenery();
         QRect scene_rect(0, 0, kWidth, kSceneHeight);
         QRect text_rect(0, kSceneHeight, kWidth, kHeight - kSceneHeight);
-        if (region.intersects(scene_rect))
-            painter.drawPixmap(QRectF(scene_rect), backdrop_cache, QRectF(scene_rect));
-        if (region.intersects(text_rect))
-            painter.drawPixmap(QRectF(text_rect), backdrop_cache, QRectF(text_rect));
+        painter.drawPixmap(0, 0, scenery_cache);
         Palette palette = palette_for(kind);
         if (region.intersects(scene_rect)) {
             painter.save();
             painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight), Qt::IntersectClip);
-            bool sleeping = stage.asleep() || stage.current().main().mood() == scene::Mood::Sleep;
-            paint_surroundings(painter, kind, sleeping ? animation_time * .4 : animation_time);
             if (stage.sliding(last_now)) {
                 double progress = stage.progress(last_now);
                 int direction = stage.direction();
@@ -385,11 +407,10 @@ struct PetWindow::Impl : QObject {
         }
         if (region.intersects(text_rect)) {
             ensure_words();
-            painter.drawPixmap(QRectF(text_rect), words_cache, QRectF(text_rect));
+            painter.drawPixmap(0, 0, words_cache);
             if (!dots.empty())
                 paint_dots(painter, palette, owner->font(), dots, animation_time);
         }
-        round_corners(painter);
     }
 
     void press(QMouseEvent* event) {
