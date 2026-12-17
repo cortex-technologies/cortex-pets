@@ -19,9 +19,21 @@
 namespace pets::window {
 namespace {
 
-QPen pen(const QColor& color, double width) {
-    return QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-}
+const QColor kRayColor(255, 255, 255, 18);
+const QColor kWaveColor("#e4f6ff");
+const QColor kPlantGreen("#3fae83");
+const QColor kPlantDark("#2f9470");
+const QColor kFoamColor(127, 183, 189);
+const QColor kEdgeColor("#fffaf2");
+const QColor kHeartColor("#ff5f86");
+const QColor kBubblePenColor(255, 255, 255, 190);
+const QColor kBubbleBrushColor(255, 255, 255, 60);
+const QColor kLetterColor("white");
+const QPen kBubblePen(kBubblePenColor, 1.1);
+const QPen kEdgePen(kEdgeColor, 3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+const QPen kPlantGreenPen(kPlantGreen, 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+const QPen kPlantDarkPen(kPlantDark, 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+const QPen kLetterPen(kLetterColor, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 
 QPainterPath make_path(QPointF start, std::initializer_list<std::array<double, 6>> curves) {
     QPainterPath p(start);
@@ -84,7 +96,7 @@ void beach_still(QPainter& p) {
 
 void sea_moving(QPainter& p, double t) {
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(255, 255, 255, 18));
+    p.setBrush(kRayColor);
     for (int i = 0; i < 3; ++i) {
         double x = 50 + i * 100 + std::sin(t * .3 + i) * 14;
         QPolygonF ray;
@@ -99,19 +111,19 @@ void sea_moving(QPainter& p, double t) {
     for (int x = kWidth - 1; x > 0; x -= 12) {
         wave.lineTo(x, 18 + std::sin(x * .045 + t * 1.4) * 3);
     }
-    p.fillPath(wave, QColor("#e4f6ff"));
+    p.fillPath(wave, kWaveColor);
     p.setBrush(Qt::NoBrush);
     struct Plant {
         double x;
         double tall;
-        const char* color;
+        int color;
     };
-    const Plant plants[] = {{26, 34, "#3fae83"}, {38, 24, "#2f9470"}, {kWidth - 40, 30, "#3fae83"}};
+    const Plant plants[] = {{26, 34, 0}, {38, 24, 1}, {kWidth - 40, 30, 0}};
     for (const Plant& plant : plants) {
         double x = plant.x;
         double tall = plant.tall;
         double sway = std::sin(t * 1.3 + x) * 6;
-        p.setPen(pen(QColor(plant.color), 5));
+        p.setPen(plant.color == 0 ? kPlantGreenPen : kPlantDarkPen);
         p.drawPath(make_path({x, kSceneHeight - 9}, {{x - 8, kSceneHeight - tall * .5, x + 8 + sway,
                                                       kSceneHeight - tall * .8, x + sway, kSceneHeight - 9 - tall}}));
     }
@@ -125,8 +137,8 @@ void beach_moving(QPainter& p, double t) {
     }
     foam.lineTo(kWidth, 84);
     p.setPen(Qt::NoPen);
-    p.fillPath(foam, QColor(127, 183, 189));
-    p.setPen(pen(QColor("#fffaf2"), 3));
+    p.fillPath(foam, kFoamColor);
+    p.setPen(kEdgePen);
     p.setBrush(Qt::NoBrush);
     QPainterPath edge(QPointF(1, 97 + reach + std::sin(t) * 2.5));
     for (int x = 16; x < kWidth; x += 16) {
@@ -139,7 +151,7 @@ void beach_moving(QPainter& p, double t) {
 void heart(QPainter& p, double x, double y, double r) {
     p.fillPath(make_path({x, y + r}, {{x - r * 2, y - r * .4, x - r * .9, y - r * 1.6, x, y - r * .4},
                                       {x + r * .9, y - r * 1.6, x + r * 2, y - r * .4, x, y + r}}),
-               QColor("#ff5f86"));
+               kHeartColor);
 }
 
 void sleeping_letters(QPainter& p, const scene::Creature& m, double time) {
@@ -158,22 +170,32 @@ void sleeping_letters(QPainter& p, const scene::Creature& m, double time) {
         }
         double y = m.middle() - 20 * size - 30 * phase;
         double half = 3 + 3 * phase;
-        QColor color(255, 255, 255, static_cast<int>(255 * opacity));
-        p.setPen(pen(color, 1.8));
+        p.save();
+        p.setOpacity(opacity);
+        p.setPen(kLetterPen);
         p.setBrush(Qt::NoBrush);
         p.drawLine(QPointF(x - half, y - half), QPointF(x + half, y - half));
         p.drawLine(QPointF(x + half, y - half), QPointF(x - half, y + half));
         p.drawLine(QPointF(x - half, y + half), QPointF(x + half, y + half));
+        p.restore();
     }
 }
 
 }
 
 Palette palette_for(scene::Kind kind) {
+    static const QColor sea_card("#141a33");
+    static const QColor sea_loud("#ffffff");
+    static const QColor sea_soft("#c3ccf0");
+    static const QColor sea_faint("#8e9ac9");
+    static const QColor beach_card("#2b1f1a");
+    static const QColor beach_loud("#fff7f0");
+    static const QColor beach_soft("#eccfbf");
+    static const QColor beach_faint("#bd9885");
     if (kind == scene::Kind::Whale) {
-        return {QColor("#141a33"), QColor("#ffffff"), QColor("#c3ccf0"), QColor("#8e9ac9")};
+        return {sea_card, sea_loud, sea_soft, sea_faint};
     }
-    return {QColor("#2b1f1a"), QColor("#fff7f0"), QColor("#eccfbf"), QColor("#bd9885")};
+    return {beach_card, beach_loud, beach_soft, beach_faint};
 }
 
 void paint_backdrop(QPainter& painter, scene::Kind kind) {
@@ -200,8 +222,8 @@ void paint_scene(QPainter& painter, const scene::Scene& scene, double time) {
         paint_creature(painter, *creature, time);
     }
     if (scene.kind() == scene::Kind::Whale) {
-        painter.setPen(QPen(QColor(255, 255, 255, 190), 1.1));
-        painter.setBrush(QColor(255, 255, 255, 60));
+        painter.setPen(kBubblePen);
+        painter.setBrush(kBubbleBrushColor);
         for (const scene::Speck& speck : scene.specks()) {
             painter.drawEllipse(QPointF(speck.at.x, speck.at.y), speck.size, speck.size);
         }

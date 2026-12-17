@@ -19,6 +19,7 @@
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPoint>
+#include <QRegion>
 #include <QScreen>
 #include <QShowEvent>
 #include <QSize>
@@ -358,14 +359,20 @@ struct PetWindow::Impl : QObject {
         if (locked)
             return;
         painter.setRenderHint(QPainter::Antialiasing);
-        QPainterPath card;
-        card.addRoundedRect(QRectF(.5, .5, kWidth - 1, kHeight - 1), 18, 18);
+        static const QRegion card_region = [] {
+            QPainterPath shape;
+            shape.addRoundedRect(QRectF(.5, .5, kWidth - 1, kHeight - 1), 18, 18);
+            return QRegion(shape.toFillPolygon().toPolygon());
+        }();
         painter.save();
-        painter.setClipPath(card);
+        painter.setClipRegion(card_region, Qt::IntersectClip);
         ensure_backdrop();
-        painter.drawPixmap(0, 0, backdrop_cache);
         QRect scene_rect(0, 0, kWidth, kSceneHeight);
         QRect text_rect(0, kSceneHeight, kWidth, kHeight - kSceneHeight);
+        if (region.intersects(scene_rect))
+            painter.drawPixmap(QRectF(scene_rect), backdrop_cache, QRectF(scene_rect));
+        if (region.intersects(text_rect))
+            painter.drawPixmap(QRectF(text_rect), backdrop_cache, QRectF(text_rect));
         Palette palette = palette_for(kind);
         if (region.intersects(scene_rect)) {
             painter.save();
@@ -394,7 +401,7 @@ struct PetWindow::Impl : QObject {
         }
         if (region.intersects(text_rect)) {
             ensure_words();
-            painter.drawPixmap(0, 0, words_cache);
+            painter.drawPixmap(QRectF(text_rect), words_cache, QRectF(text_rect));
             if (!dots.empty())
                 paint_dots(painter, palette, owner->font(), dots, animation_time);
         }

@@ -17,6 +17,10 @@
 namespace pets::window {
 namespace {
 
+const QColor kControlBg(20, 20, 35, 150);
+const QColor kWhite("white");
+const QPen kControlPen(kWhite, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+
 QPen pen(const QColor& color, double width) {
     return QPen(color, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 }
@@ -29,9 +33,9 @@ QFont foot_font(const QFont& font) {
 
 void arrow(QPainter& p, double x, bool right) {
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(20, 20, 35, 150));
+    p.setBrush(kControlBg);
     p.drawEllipse(QPointF(x, 84), 11, 11);
-    p.setPen(pen(QColor("white"), 1.6));
+    p.setPen(kControlPen);
     QPolygonF chevron;
     double dir = right ? 1.0 : -1.0;
     chevron << QPointF(x - dir * 4, 79) << QPointF(x + dir * 0, 84) << QPointF(x - dir * 4, 89);
@@ -165,15 +169,15 @@ void paint_controls(QPainter& painter, bool hovered, std::size_t current, std::s
         arrow(painter, kWidth - 17, true);
     }
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(20, 20, 35, 150));
+    painter.setBrush(kControlBg);
     painter.drawEllipse(QPointF(kWidth - 19, 19), 10, 10);
-    painter.setPen(pen(QColor("white"), 1.6));
+    painter.setPen(pen(kWhite, 1.6));
     painter.drawLine(QPointF(kWidth - 22.5, 15.5), QPointF(kWidth - 15.5, 22.5));
     painter.drawLine(QPointF(kWidth - 15.5, 15.5), QPointF(kWidth - 22.5, 22.5));
     painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(20, 20, 35, 150));
+    painter.setBrush(kControlBg);
     painter.drawEllipse(QPointF(kWidth - 43, 19), 10, 10);
-    painter.setPen(pen(QColor("white"), 1.6));
+    painter.setPen(pen(kWhite, 1.6));
     painter.drawLine(QPointF(kWidth - 43 - 3.5, 19), QPointF(kWidth - 43 + 3.5, 19));
     painter.restore();
 }
