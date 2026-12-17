@@ -49,3 +49,25 @@ install(
     DESTINATION share/zsh/vendor-completions
     PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
 )
+
+set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_NAME cortex-pets)
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_VENDOR "Cortex Technologies")
+set(CPACK_PACKAGE_CONTACT "Cortex Technologies")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Desktop creatures that show what your coding agents do")
+set(CPACK_DEBIAN_PACKAGE_DESCRIPTION
+    "Small floating windows with a creature that plays while a coding agent works: a crab for Claude Code, a whale for Command Code (cmd). Subagents appear as smaller, lighter babies."
+)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_NAME cortex-pets)
+set(CPACK_DEBIAN_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE amd64)
+set(CPACK_DEBIAN_PACKAGE_SECTION utils)
+set(CPACK_DEBIAN_PACKAGE_PRIORITY optional)
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Cortex Technologies")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "qt6-qpa-plugins")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_STRIP_FILES ON)
+
+include(CPack)

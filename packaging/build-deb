@@ -1,0 +1,104 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    printf 'Usage: packaging/build-deb [--clean]\n'
+}
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+repo_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+image=cortex-pets-build:24.04
+clean=0
+
+if [ "$#" -gt 1 ]; then
+    usage >&2
+    exit 2
+fi
+
+case "${1:-}" in
+    "")
+        ;;
+    --clean)
+        clean=1
+        ;;
+    -h | --help)
+        usage
+        exit 0
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
+
+if ! command -v docker >/dev/null 2>&1; then
+    printf 'packaging/build-deb: docker is not installed\n' >&2
+    exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+    printf 'packaging/build-deb: cannot connect to the Docker daemon\n' >&2
+    exit 1
+fi
+
+if [ "$clean" -eq 1 ]; then
+    if docker image inspect "$image" >/dev/null 2>&1; then
+        docker image rm "$image" >/dev/null
+    fi
+    ids=$(docker image ls --no-trunc --filter dangling=true --filter label=com.cortex-pets.build=1 -q)
+    if [ -n "$ids" ]; then
+        for id in $ids; do
+            docker image rm "$id" >/dev/null 2>&1 || true
+        done
+    fi
+    exit 0
+fi
+
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+    docker build --label com.cortex-pets.build=1 -t "$image" - < "$script_dir/Dockerfile"
+fi
+
+mkdir -p "$repo_dir/dist"
+
+build_script=$(cat <<'SCRIPT'
+set -eu
+mkdir -p /tmp/tools
+cat > /tmp/tools/dpkg-shlibdeps <<'EOF'
+#!/bin/sh
+case "${1:-}" in
+    --version | --help | -h)
+        exec /usr/bin/dpkg-shlibdeps "$@"
+        ;;
+esac
+out=$(/usr/bin/dpkg-shlibdeps "$@") || exit $?
+printf '%s\n' "$out" | sed -E 's/(libqt6[a-z0-9]+)t64/\1/g'
+EOF
+chmod +x /tmp/tools/dpkg-shlibdeps
+export PATH="/tmp/tools:$PATH"
+
+export CXXFLAGS="$(dpkg-buildflags --get CXXFLAGS)"
+export LDFLAGS="$(dpkg-buildflags --get LDFLAGS)"
+cmake -S /src -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build /tmp/build
+ctest --test-dir /tmp/build --output-on-failure
+cd /tmp/build
+cpack -G DEB
+package=$(find /tmp/build -maxdepth 2 -name "cortex-pets_*_amd64.deb" | head -n 1)
+test -n "$package"
+cp "$package" /out/
+SCRIPT
+)
+
+docker run --rm \
+    --user "$(id -u):$(id -g)" \
+    --network none \
+    -e HOME=/tmp \
+    -v "$repo_dir:/src:ro" \
+    -v "$repo_dir/dist:/out" \
+    "$image" sh -eu -c "$build_script"
+
+package=$(ls -t "$repo_dir/dist"/cortex-pets_*_amd64.deb | head -n 1)
+package_size=$(wc -c < "$package" | tr -d ' ')
+image_size=$(docker image inspect -f '{{.Size}}' "$image")
+printf 'package: %s\n' "$package"
+printf 'package size: %s bytes\n' "$package_size"
+printf 'image size: %s bytes\n' "$image_size"
