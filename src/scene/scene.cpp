@@ -191,6 +191,7 @@ void Scene::spread(double dt) {
                 }
                 position.x += dx / far * push * wide;
                 position.y += dy / far * push * tall;
+                kid.glance_off({dx / wide, dy / tall});
                 if (inside(kid.target(), other, wide, tall) || unit(random_) < dt) {
                     kid.set_target(free_spot(kid));
                 }

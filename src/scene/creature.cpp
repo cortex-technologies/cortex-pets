@@ -7,6 +7,8 @@ namespace pets::scene {
 namespace {
 
 constexpr double kSleepSpeed = 26;
+constexpr double kSteering = 3.6;
+constexpr double kTurnSpeed = 6.5;
 
 double speed_for(Mood mood) {
     switch (mood) {
@@ -47,6 +49,39 @@ double beat_for(Mood mood) {
     return 2.2;
 }
 
+double rest_for(Mood mood) {
+    switch (mood) {
+    case Mood::Work:
+    case Mood::Happy:
+        return .35;
+    case Mood::Read:
+        return 2.4;
+    case Mood::Think:
+        return 1.6;
+    case Mood::Wait:
+    case Mood::Sad:
+        return 3;
+    case Mood::Sleep:
+        return 0;
+    }
+    return 0;
+}
+
+double claw_wave_for(Mood mood) {
+    switch (mood) {
+    case Mood::Work:
+        return 26;
+    case Mood::Happy:
+        return 30;
+    case Mood::Sad:
+        return 2;
+    case Mood::Sleep:
+        return 0;
+    default:
+        return 7;
+    }
+}
+
 Point sleep_target(Kind kind) {
     if (kind == Kind::Whale) {
         return {160, 138};
@@ -73,7 +108,9 @@ Creature::Creature(Kind kind, Point at, bool small, double near, double phase)
       small_(small),
       near_(near),
       phase_(phase),
-      size_(kind == Kind::Whale ? (small ? .44 : .88) : (small ? .42 : .76)) {
+      size_(kind == Kind::Whale ? (small ? .44 : .88) : (small ? .42 : .76)),
+      pace_(beat_for(Mood::Think)),
+      stroke_(phase) {
     if (kind_ == Kind::Crab) {
         update_near();
     }
@@ -105,43 +142,100 @@ void Creature::place(Point at) {
     update_near();
 }
 
-void Creature::step(double dt, Random& random) {
-    dt = std::min(0.12, std::max(0.0, dt));
+void Creature::glance_off(Point away) {
+    double length = std::hypot(away.x, away.y);
+    if (length <= 0)
+        return;
+    Point normal{away.x / length, away.y / length};
+    double inward = velocity_.x * normal.x + velocity_.y * normal.y;
+    if (inward < 0) {
+        velocity_.x -= inward * normal.x;
+        velocity_.y -= inward * normal.y;
+    }
+}
+
+void Creature::settle(double dt) {
     double dx = target_.x - at_.x;
     double dy = target_.y - at_.y;
     double far = std::hypot(dx, dy);
-    if (mood_ == Mood::Sleep && !leaving_) {
-        if (far > 0) {
-            double move = std::min(far, kSleepSpeed * dt);
-            at_.x += dx / far * move;
-            at_.y += dy / far * move;
+    velocity_ = {0, 0};
+    if (far > 0) {
+        double speed = std::min(kSleepSpeed, 4 + far * 1.4);
+        double move = std::min(far, speed * dt);
+        at_.x += dx / far * move;
+        at_.y += dy / far * move;
+        velocity_ = {dx / far * speed, dy / far * speed};
+    }
+}
+
+void Creature::travel(double dt, Random& random) {
+    double dx = target_.x - at_.x;
+    double dy = target_.y - at_.y;
+    double far = std::hypot(dx, dy);
+    if (!leaving_ && rest_ <= 0 && (far < 12 || unit(random) < dt * .12)) {
+        if (far < 12) {
+            rest_ = rest_for(mood_) * range(random, .4, 1.4);
         }
-        if (std::abs(dx) > 8) {
-            face_ += (std::copysign(1.0, dx) - face_) * std::min(1.0, dt * 9);
-        }
-        flip_ = std::max(0.0, flip_ - dt * 1.1);
-        update_near();
+        target_ = somewhere(random);
         return;
     }
+    Point wanted;
+    if (rest_ > 0 && !leaving_) {
+        rest_ -= dt;
+    } else if (far > 0) {
+        double arrive = leaving_ ? 1.0 : std::min(1.0, .3 + far / 40);
+        double speed = speed_for(mood_) * arrive;
+        wanted = {dx / far * speed, dy / far * speed * .6};
+    }
+    double ease = std::min(1.0, dt * kSteering);
+    velocity_.x += (wanted.x - velocity_.x) * ease;
+    velocity_.y += (wanted.y - velocity_.y) * ease;
+    at_.x += velocity_.x * dt;
+    at_.y += velocity_.y * dt;
+}
 
-    bool retarget = false;
-    if (!leaving_ && (far < 12 || unit(random) < dt * .12)) {
-        target_ = somewhere(random);
-        retarget = true;
+void Creature::turn_towards(double speed_x, double dt) {
+    turn_hold_ = std::max(0.0, turn_hold_ - dt);
+    if (std::abs(speed_x) > 5 && turn_hold_ <= 0 && std::copysign(1.0, speed_x) != facing_) {
+        facing_ = std::copysign(1.0, speed_x);
+        turn_hold_ = .8;
     }
-    if (!retarget && far) {
-        double speed = speed_for(mood_) * dt;
-        at_.x += dx / far * speed;
-        at_.y += dy / far * speed * .6;
+    double step = kTurnSpeed * dt;
+    face_ += std::clamp(facing_ - face_, -step, step);
+}
+
+void Creature::animate(double dt) {
+    double ease = std::min(1.0, dt * 5);
+    auto approach = [ease](double& value, double goal) { value += (goal - value) * ease; };
+    double speed = std::hypot(velocity_.x, velocity_.y);
+    bool sleeping = mood_ == Mood::Sleep;
+    approach(pace_, beat_for(mood_));
+    approach(pose_.claw_rest, sleeping ? 50 : mood_ == Mood::Sad ? 70 : 8);
+    approach(pose_.claw_wave, claw_wave_for(mood_));
+    approach(pose_.droop, mood_ == Mood::Sad ? 1 : 0);
+    approach(pose_.joy, mood_ == Mood::Happy ? 1 : 0);
+    approach(pose_.effort, mood_ == Mood::Work || mood_ == Mood::Happy ? 1 : 0);
+    approach(pose_.calm, sleeping ? 1 : 0);
+    approach(pose_.stride, std::min(1.0, speed / 24));
+    approach(pose_.pitch, std::clamp(velocity_.y / 16, -1.0, 1.0) * 11);
+    stroke_ += pace_ * dt;
+    gait_ += speed / scale() * .13 * dt;
+}
+
+void Creature::step(double dt, Random& random) {
+    dt = std::min(0.12, std::max(0.0, dt));
+    if (mood_ == Mood::Sleep && !leaving_) {
+        settle(dt);
+    } else {
+        travel(dt, random);
+        if (mood_ == Mood::Happy && flip_ <= 0 && unit(random) < dt * .8) {
+            flip_ = 1;
+        }
     }
-    if (std::abs(dx) > 8) {
-        face_ += (std::copysign(1.0, dx) - face_) * std::min(1.0, dt * 9);
-    }
-    if (mood_ == Mood::Happy && flip_ <= 0 && unit(random) < dt * 1.2) {
-        flip_ = 1;
-    }
+    turn_towards(velocity_.x, dt);
     flip_ = std::max(0.0, flip_ - dt * 1.1);
     update_near();
+    animate(dt);
 }
 
 void Creature::leave() {
@@ -151,6 +245,7 @@ void Creature::leave() {
         flip_ = 1;
         target_.x = at_.x < kWidth / 2 ? -60 : kWidth + 60;
         target_.y = at_.y;
+        rest_ = 0;
     }
 }
 
@@ -242,6 +337,22 @@ double Creature::turn_degrees() const {
 
 double Creature::beat() const {
     return beat_for(mood_);
+}
+
+double Creature::stroke() const {
+    return stroke_;
+}
+
+double Creature::gait() const {
+    return gait_;
+}
+
+const Pose& Creature::pose() const {
+    return pose_;
+}
+
+Point Creature::velocity() const {
+    return velocity_;
 }
 
 Point Creature::gap() const {

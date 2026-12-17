@@ -1,10 +1,12 @@
 #include "window/creature_painter.hpp"
 
 #include <QColor>
+#include <QLinearGradient>
 #include <QPainterPath>
 #include <QPen>
 #include <QPointF>
 #include <QPolygonF>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <initializer_list>
@@ -14,6 +16,7 @@
 namespace pets::window {
 namespace {
 
+constexpr double kBlink = .09;
 const QColor kInk("#16204d");
 const QColor kGold("#ffcf4a");
 const QColor kWhite("white");
@@ -141,12 +144,24 @@ const QPainterPath& quill_shape() {
     return p;
 }
 
-void eye(QPainter& p, const QRectF& box, double t, scene::Mood mood, double look) {
+double eyelid(double t) {
     double phase = std::fmod(t, 3.7);
     if (phase < 0)
         phase += 3.7;
-    bool sleepy = mood == scene::Mood::Sleep;
-    if (sleepy || mood == scene::Mood::Happy || phase < .14) {
+    return std::min(1.0, std::abs(phase - kBlink) / kBlink);
+}
+
+QLinearGradient body_fill(const QColor& skin, const QColor& deep, double top, double bottom) {
+    QLinearGradient fill(0, top, 0, bottom);
+    fill.setColorAt(0, mix(skin, kWhite, .16));
+    fill.setColorAt(.45, skin);
+    fill.setColorAt(1, mix(skin, deep, .55));
+    return fill;
+}
+
+void eye(QPainter& p, const QRectF& box, double t, scene::Mood mood, double look) {
+    double open = eyelid(t);
+    if (mood == scene::Mood::Sleep || mood == scene::Mood::Happy || open < .3) {
         p.setPen(kPenInk);
         p.setBrush(Qt::NoBrush);
         double start = mood == scene::Mood::Happy ? 20.0 : 200.0;
@@ -154,9 +169,6 @@ void eye(QPainter& p, const QRectF& box, double t, scene::Mood mood, double look
         p.setPen(Qt::NoPen);
         return;
     }
-    p.setPen(Qt::NoPen);
-    p.setBrush(kWhite);
-    p.drawEllipse(box);
     double dy = 0;
     if (mood == scene::Mood::Think)
         dy = -2;
@@ -164,11 +176,18 @@ void eye(QPainter& p, const QRectF& box, double t, scene::Mood mood, double look
         dy = 2.5;
     else if (mood == scene::Mood::Sad)
         dy = 2;
-    QPointF c = box.center() + QPointF(look, dy + .5);
-    p.setBrush(kInk);
-    p.drawEllipse(c, box.width() * .31, box.width() * .34);
+    p.save();
+    p.translate(box.center());
+    p.scale(1, open);
+    p.setPen(Qt::NoPen);
     p.setBrush(kWhite);
-    p.drawEllipse(c + QPointF(1.6, -2.2), 1.9, 1.9);
+    p.drawEllipse(QPointF(0, 0), box.width() / 2, box.height() / 2);
+    QPointF pupil(look, dy + .5);
+    p.setBrush(kInk);
+    p.drawEllipse(pupil, box.width() * .31, box.width() * .34);
+    p.setBrush(kWhite);
+    p.drawEllipse(pupil + QPointF(1.6, -2.2), 1.9, 1.9);
+    p.restore();
 }
 
 void crown(QPainter& p) {
@@ -250,9 +269,10 @@ void draw_whale(QPainter& p, const scene::Creature& c, double time) {
     const scene::Mood mood = c.mood();
     const bool sleepy = mood == scene::Mood::Sleep;
     const double size = c.scale();
-    const double beat = c.beat();
-    const double bob = sleepy ? 1.5 : 4.0;
-    const double breath = sleepy ? 1 + .02 * std::sin(1.0 * time) : 1.0;
+    const scene::Pose& pose = c.pose();
+    const double stroke = c.stroke();
+    const double bob = 4.0 - 2.5 * pose.calm;
+    const double breath = 1 + .025 * pose.calm * std::sin(1.6 * time);
     const QColor base = c.small() ? kWhaleSmallSkin : kWhaleBigSkin;
     const QColor deep_base = c.small() ? kWhaleSmallDeep : kWhaleBigDeep;
     const QColor belly_base = c.small() ? kWhaleSmallBelly : kWhaleBigBelly;
@@ -266,17 +286,17 @@ void draw_whale(QPainter& p, const scene::Creature& c, double time) {
     double t = time + c.phase();
     p.save();
     p.translate(c.at().x, c.at().y + std::sin(t * 1.9) * bob * size);
-    double face = c.face();
-    double face_scale = std::abs(face) > .15 ? face : std::copysign(.15, face);
+    double face = std::sin(c.face() * std::numbers::pi / 2);
+    double face_scale = std::abs(face) > .42 ? face : std::copysign(.42, face);
     p.scale(size * face_scale, size * breath);
-    p.rotate(std::sin(t * 1.5) * 4 + (mood == scene::Mood::Sad ? 10 : 0) + c.turn_degrees());
+    p.rotate(std::sin(t * 1.5) * 3 + 10 * pose.droop + pose.pitch + c.turn_degrees());
     p.setPen(Qt::NoPen);
     p.save();
     p.translate(-35, -3);
-    p.rotate(std::sin(t * beat) * (sleepy ? 4.0 : 15.0) + 12);
+    p.rotate(std::sin(stroke) * (15.0 - 11.0 * pose.calm) + 12);
     p.fillPath(whale_tail(), deep);
     p.restore();
-    p.fillPath(whale_body(), skin);
+    p.fillPath(whale_body(), body_fill(skin, deep, -32, 30));
     p.fillPath(whale_belly(), belly);
     if (!c.small()) {
         p.setPen(QPen(lines, 1.4));
@@ -290,7 +310,7 @@ void draw_whale(QPainter& p, const scene::Creature& c, double time) {
     p.drawEllipse(QRectF(-10, -28, 30, 8));
     p.save();
     p.translate(-2, 12);
-    p.rotate(28 + std::sin(t * beat * .8) * 20);
+    p.rotate(28 + std::sin(stroke * .8) * (20 - 14 * pose.calm));
     p.fillPath(whale_fin(), deep);
     p.restore();
     p.setBrush(kPinkFin);
@@ -325,25 +345,30 @@ void draw_crab(QPainter& p, const scene::Creature& c, double time) {
     const scene::Mood mood = c.mood();
     const bool sleepy = mood == scene::Mood::Sleep;
     const double size = c.scale();
-    const double beat = c.beat();
-    const double breath = sleepy ? 1 + .02 * std::sin(1.0 * time) : 1.0;
-    double t = time + c.phase();
-    const double walk = sleepy ? 0.0 : t * beat * 1.6;
-    const double hop = mood == scene::Mood::Happy ? std::abs(std::sin(t * 6)) * 14 : std::abs(std::sin(walk)) * 2;
+    const scene::Pose& pose = c.pose();
+    const double stroke = c.stroke();
+    const double gait = c.gait();
+    const double t = time + c.phase();
+    const double leap = std::abs(std::sin(stroke * .6));
+    const double hop = 14 * leap * pose.joy + 2.2 * std::abs(std::sin(gait)) * pose.stride * (1 - pose.joy);
+    const double squash = .1 * pose.joy * (1 - leap) * (1 - leap);
+    const double wide = 1 + squash;
+    const double tall = 1 - squash - .07 * pose.droop + .025 * pose.calm * std::sin(1.6 * time);
     const QColor skin = c.small() ? kCrabSmallSkin : kCrabBigSkin;
+    const QColor deep = c.small() ? kCrabSmallDeep : kCrabBigDeep;
     const QColor belly = c.small() ? kCrabSmallBelly : kCrabBigBelly;
     p.setPen(Qt::NoPen);
     p.setBrush(kCrabShadow);
     p.drawEllipse(QPointF(c.at().x, c.at().y), (36 - hop * .6) * size, 5 * size);
     p.save();
-    p.translate(c.at().x, c.at().y - (31 + hop + 26 * std::sin(std::numbers::pi * c.flip_progress())) * size);
-    p.scale(size, size * (mood == scene::Mood::Sad ? .93 : 1) * breath);
-    p.rotate(c.turn_degrees() + std::sin(walk) * ((mood == scene::Mood::Work || mood == scene::Mood::Happy) ? 3 : 1.2));
+    p.translate(c.at().x, c.at().y - (31 * tall + hop + 26 * std::sin(std::numbers::pi * c.flip_progress())) * size);
+    p.scale(size * wide, size * tall);
+    p.rotate(c.turn_degrees() + std::sin(gait) * 2.6 * pose.stride + std::sin(stroke * .5) * 1.6 * pose.effort);
     p.setBrush(Qt::NoBrush);
     p.setPen(c.small() ? kPenCrabSmallLeg : kPenCrabBigLeg);
     for (int side : {-1, 1}) {
         for (int i = 0; i < 3; ++i) {
-            double lift = std::sin(walk * 1.5 + i * 2 + side) * 3;
+            double lift = std::sin(gait * 1.5 + i * 2 + side) * 3.4 * pose.stride;
             QPolygonF leg;
             leg << QPointF(side * (20 + i * 5), 12 - i * 3) << QPointF(side * (33 + i * 5), 17 - i * 5 + lift)
                 << QPointF(side * (34 + i * 6), 29 - i * 4 + lift);
@@ -353,19 +378,9 @@ void draw_crab(QPainter& p, const scene::Creature& c, double time) {
     for (int side : {-1, 1}) {
         p.save();
         p.translate(side * 33, -6);
-        if (sleepy) {
-            p.rotate(side * 50);
-        } else {
-            double wave_amp = 7;
-            if (mood == scene::Mood::Work)
-                wave_amp = 26;
-            else if (mood == scene::Mood::Happy)
-                wave_amp = 30;
-            else if (mood == scene::Mood::Sad)
-                wave_amp = 2;
-            double wave = wave_amp * std::sin(t * beat + (mood == scene::Mood::Happy ? 0 : side));
-            p.rotate(side * ((mood == scene::Mood::Sad ? 70 : 8) + wave * .6));
-        }
+        double beat_offset = side * (1 - pose.joy);
+        double wave = pose.claw_wave * std::sin(stroke + beat_offset);
+        p.rotate(side * (pose.claw_rest + wave * .6));
         p.setPen(c.small() ? kPenCrabSmallClaw : kPenCrabBigClaw);
         p.drawLine(QPointF(0, 4), QPointF(side * 8, -9));
         p.translate(side * 10, -19);
@@ -374,7 +389,7 @@ void draw_crab(QPainter& p, const scene::Creature& c, double time) {
         p.restore();
     }
     p.setPen(Qt::NoPen);
-    p.fillPath(crab_body(), skin);
+    p.fillPath(crab_body(), body_fill(skin, deep, -28, 25));
     p.fillPath(crab_belly(), belly);
     p.setBrush(kCrabShine);
     p.drawEllipse(QRectF(-22, -23, 22, 7));

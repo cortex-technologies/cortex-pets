@@ -71,7 +71,8 @@ int main() {
     double before = mover.at().x;
     Random move_random(1);
     mover.step(10, move_random);
-    CHECK(std::abs(mover.at().x - before - 78 * .12) < .001);
+    CHECK(mover.at().x > before);
+    CHECK(mover.at().x - before < 78 * .12);
 
     Creature leaver(Kind::Whale, {100, 100}, false, .5, 0);
     leaver.leave();
@@ -101,6 +102,32 @@ int main() {
     Random flip_random(2);
     flipper.step(.12, flip_random);
     CHECK(flipper.turn_degrees() > -360);
+
+    for (Kind kind : {Kind::Whale, Kind::Crab}) {
+        constexpr double tick = 1.0 / 30;
+        const Mood moods[] = {Mood::Work, Mood::Think, Mood::Happy, Mood::Sad, Mood::Read, Mood::Wait, Mood::Sleep};
+        Creature pet(kind, {160, 130}, false, .5, 0);
+        Random random(5);
+        int narrow_frames = 0;
+        int longest_narrow = 0;
+        for (int frame = 0; frame < 4200; ++frame) {
+            pet.set_mood(moods[frame / 120 % 7]);
+            Point velocity = pet.velocity();
+            double stroke = pet.stroke();
+            double claw = pet.pose().claw_rest;
+            bool asleep = pet.mood() == Mood::Sleep;
+            pet.step(tick, random);
+            if (!asleep) {
+                double change = std::hypot(pet.velocity().x - velocity.x, pet.velocity().y - velocity.y);
+                CHECK(change < 30);
+            }
+            CHECK(pet.stroke() >= stroke && pet.stroke() - stroke <= 10 * tick + 1e-9);
+            CHECK(std::abs(pet.pose().claw_rest - claw) < 13);
+            narrow_frames = std::abs(pet.face()) < .5 ? narrow_frames + 1 : 0;
+            longest_narrow = std::max(longest_narrow, narrow_frames);
+        }
+        CHECK(longest_narrow <= 6);
+    }
 
     Random a(42);
     Random b(42);
