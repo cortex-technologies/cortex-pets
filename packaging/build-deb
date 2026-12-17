@@ -50,6 +50,7 @@ if [ "$clean" -eq 1 ]; then
             docker image rm "$id" >/dev/null 2>&1 || true
         done
     fi
+    docker buildx prune --force --filter 'description~=nlohmann-json3-dev.qt6-base-dev' >/dev/null 2>&1 || true
     exit 0
 fi
 
