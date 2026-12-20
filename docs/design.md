@@ -66,12 +66,13 @@ An event for an unknown session creates it, so a restarted service recovers by i
 | `{"command":"show"}`, optional `"pet"` | `{"ok":true}` |
 | `{"command":"hide"}`, optional `"pet"` | `{"ok":true}`: hidden until `show`, also after a restart |
 | `{"command":"minimize","pet":"claude"}` | `{"ok":true}`: hidden until that tool's next prompt |
+| `{"command":"size","size":75}`, optional `"pet"` | `{"ok":true}`: 50, 75 or 100, kept after a restart |
 
 ### Snapshot
 
 ```json
 {"type":"state","version":"0.1.0",
- "pets":{"claude":{"seen":true,"hidden":"no"},"cmd":{"seen":false,"hidden":"no"}},
+ "pets":{"claude":{"seen":true,"hidden":"no","size":100},"cmd":{"seen":false,"hidden":"no","size":75}},
  "sessions":[{"id":"...","pet":"claude","project":"Mapping","title":"","model":"opus",
    "state":"working","mood":"work","step":"Editing panel.py","said":"...","steps":12,
    "started":1797451425.0,"ended":0,
@@ -79,6 +80,7 @@ An event for an unknown session creates it, so a restarted service recovers by i
 ```
 
 - `hidden`: `no`, `until-prompt`, `always`.
+- `size`: `50`, `75` or `100`. Anything else, or nothing, means `100`.
 - `state`: `working`, `waiting`, `done`, `failed`, `stopped`.
 - `mood`: `think`, `read`, `work`, `wait`. The window turns `done` into happy and `failed` into sad.
 - `model`: `opus`, `sonnet`, `haiku`, `fable` for Claude when the id contains one of them; otherwise the id without its `provider/` prefix.
@@ -89,7 +91,7 @@ An event for an unknown session creates it, so a restarted service recovers by i
 
 A single-threaded `poll()` loop. With no working session it blocks without a timeout, so it uses no CPU. While a Claude session works it looks at that session's transcript every 700 ms.
 
-State kept on disk in `$XDG_STATE_HOME/cortex-pets/state.json` (default `~/.local/state`), written to a temporary file and renamed: `seen` and `hidden: always|until-prompt` per pet. Window positions are separate files written by the window.
+State kept on disk in `$XDG_STATE_HOME/cortex-pets/state.json` (default `~/.local/state`), written to a temporary file and renamed: `seen`, `hidden: always|until-prompt` and `size` per pet. Window positions are separate files written by the window.
 
 **Sessions.** A new prompt in a known session reuses its place; `started`, `steps`, `said`, `ended` and helpers reset. `done` and `stopped` sessions are forgotten after 5 minutes, `failed` after 1 hour. `SessionEnd` forgets a finished session at once; a working one becomes `stopped`.
 
@@ -112,6 +114,22 @@ State kept on disk in `$XDG_STATE_HOME/cortex-pets/state.json` (default `~/.loca
 
 One window per tool, 320 x 264: a 168 px scene without any text, and text below it. Both heights are multiples of 4, so they stay whole pixels at 125%, 150% and 175% screen scale. Frameless, always on top, outside the tiling manager, never takes focus. Runs through XWayland because Wayland lets no program place or raise its own window.
 
+**Sizes.** Each pet has its own size, set with `cortex-pets size`. The picture shrinks with the window. The text does not: it stays readable and shows less.
+
+| | 100% | 75% | 50% |
+|---|---|---|---|
+| Window | 320 x 264 | 240 x 196 | 160 x 132 |
+| Scene | 320 x 168 | 240 x 124 | 160 x 84 |
+| Headline | 13 px | 12 px | 11 px |
+| Message | 2 lines, 11 px | 1 line, 11 px | none |
+| Footer | everything, 11 px | everything, 11 px | project and time, 10 px; a long project name is shortened, never the time |
+| Dots, then a counter | up to 6 pages | up to 6 pages | up to 3 pages |
+| `−` and `×` | always visible | always visible | while the mouse is over the window |
+
+Creatures always live in a 320 x 168 scene; the painter scales it. At 75% the lowest 2.7 px of the scene are cut off so the height stays a multiple of 4.
+
+A window that changes size keeps the corner nearest to a corner of its screen in place. The saved position includes the size it was saved at, so a change made while the window is closed gives the same result.
+
 **Pages.** Each session is a page in the order the sessions appeared, with a row of dots when there is more than one. Swipe sideways with two fingers, or click the arrows that appear under the mouse. Dragging moves the window.
 
 | Situation | Behaviour |
@@ -124,7 +142,7 @@ One window per tool, 320 x 264: a 168 px scene without any text, and text below 
 | A finished session gets a prompt | It keeps its page if it is still there, otherwise it joins at the end. |
 | You swipe while a page is celebrating | Your swipe wins. |
 | A new session starts | If you chose the current page and it still works, you stay and the new dot pulses. Otherwise it slides to the new page. |
-| More than 6 pages | `3 / 9` instead of dots. |
+| More than 6 pages, or more than 3 at 50% | `3 / 9` instead of dots. |
 | Two pages with the same project | The session title is added, or a number without one. |
 
 The window never leaves a page you chose while that session still works, except by your own action.
@@ -150,6 +168,7 @@ start, stop           Start or stop the service now
 enable, disable       Turn starting at login on or off
 status                Service, windows and sessions; exit 3 if the service is off
 show, hide [pet]      Show or hide the windows; needs the service
+size [pet] [percent]  Show or set the window size: 50, 75 or 100
 demo                  Works with or without the service
 setup [tool]          Connect a tool; asks when no tool is given
 setup --remove [tool] Disconnect a tool; --all for every tool
@@ -158,6 +177,8 @@ setup --remove [tool] Disconnect a tool; --all for every tool
 Exit codes: 0 success, 1 failure, 2 wrong usage, 3 service not running. Errors go to stderr.
 
 `start` and the others call `systemctl --user`. The unit is `cortex-pets.service`, part of `graphical-session.target`.
+
+**Size.** Works with or without the service. Without a percentage it prints the sizes; without a pet it changes both. A running service applies the change at once. Without the service the command writes `state.json` itself. If something answers on the socket but doesn't confirm, it is an older service that is still running: the command changes nothing, says to restart it and exits 1. The demo uses the saved sizes.
 
 **Setup.** Tools: `claude`, `cmd`. `codex` and `gemini` are known names that answer "coming soon" with exit 1. One tool per call. Without a name on a terminal it offers a numbered list; without a terminal it is an error (2).
 - `claude` adds hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR`). It keeps everything else in the file and the order of its keys, writes a timestamped backup next to it, and changes nothing if the file isn't valid JSON. Running it twice changes nothing. Remove deletes only entries whose command contains `cortex-pets notify`.
