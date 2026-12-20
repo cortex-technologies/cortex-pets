@@ -1,5 +1,6 @@
 {
   "private": true,
+  "license": "GPL-3.0-or-later",
   "devDependencies": {
     "prettier": "3.10.3"
   }
