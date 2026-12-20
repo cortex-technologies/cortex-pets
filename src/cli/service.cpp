@@ -4,12 +4,14 @@
 #include "core/paths.hpp"
 #include "core/session.hpp"
 #include "core/socket.hpp"
+#include "core/store.hpp"
 #include "core/text.hpp"
 
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -125,6 +127,46 @@ std::string pet_window_state(const nlohmann::json& snapshot, const std::string& 
     return "hidden";
 }
 
+int snapshot_size(const nlohmann::json& snapshot, const std::string& pet) {
+    if (!snapshot.is_object() || !snapshot.contains("pets") || !snapshot["pets"].is_object())
+        return 100;
+    const auto& pets = snapshot["pets"];
+    if (!pets.contains(pet) || !pets[pet].is_object())
+        return 100;
+    const auto& item = pets[pet];
+    if (!item.contains("size") || !item["size"].is_number_integer())
+        return 100;
+    const auto& size = item["size"];
+    if (size == 50)
+        return 50;
+    if (size == 75)
+        return 75;
+    if (size == 100)
+        return 100;
+    return 100;
+}
+
+void print_sizes(const std::string& pet, int claude, int cmd) {
+    if (pet.empty() || pet == "claude")
+        std::printf("claude %d%%\n", claude);
+    if (pet.empty() || pet == "cmd")
+        std::printf("cmd %d%%\n", cmd);
+}
+
+int write_size_offline(const std::string& pet, int size) {
+    std::filesystem::path path = pets::state_file();
+    pets::PersistedState state = pets::load_state(path);
+    if (pet.empty() || pet == "claude")
+        state.claude.size = size;
+    if (pet.empty() || pet == "cmd")
+        state.cmd.size = size;
+    if (!pets::save_state(path, state)) {
+        std::fprintf(stderr, "cortex-pets: cannot write %s\n", path.string().c_str());
+        return 1;
+    }
+    return 0;
+}
+
 }
 
 namespace pets::cli {
@@ -223,6 +265,59 @@ int run_show(const std::string& pet) {
             std::printf("No creature yet. A creature appears after the first prompt.\n");
         }
     }
+    return 0;
+}
+
+int run_size(const std::string& pet, int size) {
+    int fd = pets::connect_unix_socket(pets::socket_path().string(), 200);
+    if (fd < 0) {
+        if (size != 0)
+            return write_size_offline(pet, size);
+        pets::PersistedState state = pets::load_state(pets::state_file());
+        print_sizes(pet, state.claude.size, state.cmd.size);
+        return 0;
+    }
+    if (size != 0) {
+        nlohmann::json command = nlohmann::json::object();
+        command["command"] = "size";
+        command["size"] = size;
+        if (!pet.empty())
+            command["pet"] = pet;
+        bool sent = pets::socket_send_line(fd, dump_safe(command), 500);
+        std::optional<std::string> reply;
+        if (sent)
+            reply = pets::socket_read_line(fd, 1000);
+        pets::socket_close(fd);
+        if (reply) {
+            nlohmann::json parsed = parse_json_safe(*reply);
+            if (parsed.is_object() && parsed.contains("ok") && parsed["ok"].is_boolean() && parsed["ok"].get<bool>())
+                return 0;
+        }
+        std::fprintf(stderr, "The running service is older than this command. Restart it with: cortex-pets stop && "
+                             "cortex-pets start\n");
+        return 1;
+    }
+    bool usable = false;
+    int claude = 100;
+    int cmd = 100;
+    if (pets::socket_send_line(fd, R"({"command":"status"})", 500)) {
+        std::optional<std::string> reply = pets::socket_read_line(fd, 1000);
+        if (reply) {
+            nlohmann::json snapshot = parse_json_safe(*reply);
+            if (snapshot.is_object()) {
+                usable = true;
+                claude = snapshot_size(snapshot, "claude");
+                cmd = snapshot_size(snapshot, "cmd");
+            }
+        }
+    }
+    pets::socket_close(fd);
+    if (!usable) {
+        pets::PersistedState state = pets::load_state(pets::state_file());
+        claude = state.claude.size;
+        cmd = state.cmd.size;
+    }
+    print_sizes(pet, claude, cmd);
     return 0;
 }
 

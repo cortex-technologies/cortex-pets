@@ -441,6 +441,33 @@ def main():
         snap = status_json(base_env)
         assert snap["pets"]["cmd"]["hidden"] == "no" and snap["pets"]["claude"]["hidden"] == "no"
 
+        result = run_cli(["size", "claude", "75"], base_env)
+        assert result.returncode == 0 and result.stdout == "", (result.returncode, result.stdout, result.stderr)
+        snap = status_json(base_env)
+        assert snap["pets"]["claude"]["size"] == 75 and snap["pets"]["cmd"]["size"] == 100, snap
+
+        size_subscriber = LineConnection(socket_path)
+        size_subscriber.send_json({"command": "subscribe"})
+        size_initial = json.loads(size_subscriber.read_line())
+        assert size_initial["pets"]["claude"]["size"] == 75, size_initial
+        result = run_cli(["size", "cmd", "50"], base_env)
+        assert result.returncode == 0 and result.stdout == "", (result.returncode, result.stdout, result.stderr)
+        size_snap = json.loads(size_subscriber.read_line())
+        assert size_snap["pets"]["cmd"]["size"] == 50 and size_snap["pets"]["claude"]["size"] == 75, size_snap
+        size_subscriber.close()
+
+        result = run_cli(["hide", "cmd"], base_env)
+        assert result.returncode == 0
+        snap = status_json(base_env)
+        assert snap["pets"]["cmd"]["hidden"] == "always", snap
+        starts_before_size = sum(1 for line in window_lines() if line.startswith("start "))
+        result = run_cli(["size", "cmd", "75"], base_env)
+        assert result.returncode == 0 and result.stdout == "", (result.returncode, result.stdout, result.stderr)
+        snap = status_json(base_env)
+        assert snap["pets"]["cmd"]["hidden"] == "always" and snap["pets"]["cmd"]["size"] == 75, snap
+        time.sleep(0.3)
+        assert sum(1 for line in window_lines() if line.startswith("start ")) == starts_before_size
+
         slow_writer = LineConnection(socket_path, timeout=30.0)
         slow_writer.send_json(
             {
@@ -528,6 +555,8 @@ def main():
         assert snap["sessions"] == []
         assert snap["pets"]["claude"]["seen"] is True
         assert snap["pets"]["claude"]["hidden"] == "no"
+        assert snap["pets"]["claude"]["size"] == 75, snap
+        assert snap["pets"]["cmd"]["size"] == 75, snap
         wait_for(
             lambda: sum(1 for line in window_lines() if line.startswith("start ")) > starts_before_restart,
             timeout=3.0,
@@ -587,6 +616,93 @@ def main():
         assert result.returncode == 2, (result.returncode, result.stdout, result.stderr)
         result = run_cli(["setup", "codex"], off_env)
         assert result.returncode == 1 and "coming soon" in result.stderr
+
+        size_state = os.path.join(root, "state-size-off")
+        os.makedirs(os.path.join(size_state, "cortex-pets"), exist_ok=True)
+        state_path = os.path.join(size_state, "cortex-pets", "state.json")
+        with open(state_path, "w") as handle:
+            json.dump(
+                {
+                    "version": 1,
+                    "pets": {
+                        "claude": {"seen": True, "hidden": "always", "size": 100},
+                        "cmd": {"seen": True, "hidden": "no", "size": 100},
+                    },
+                },
+                handle,
+            )
+        size_env = dict(off_env)
+        size_env["XDG_RUNTIME_DIR"] = os.path.join(root, "runtime-size-off")
+        os.makedirs(size_env["XDG_RUNTIME_DIR"], exist_ok=True)
+        size_env["XDG_STATE_HOME"] = size_state
+
+        result = run_cli(["size"], size_env)
+        assert result.returncode == 0 and result.stdout == "claude 100%\ncmd 100%\n", (
+            result.returncode,
+            result.stdout,
+            result.stderr,
+        )
+        result = run_cli(["size", "claude"], size_env)
+        assert result.returncode == 0 and result.stdout == "claude 100%\n", result.stdout
+        result = run_cli(["size", "claude", "75"], size_env)
+        assert result.returncode == 0 and result.stdout == "", (result.returncode, result.stdout, result.stderr)
+        with open(state_path) as handle:
+            state = json.load(handle)
+        assert state["pets"]["claude"]["size"] == 75 and state["pets"]["cmd"]["size"] == 100, state
+        assert state["pets"]["claude"]["seen"] is True and state["pets"]["claude"]["hidden"] == "always", state
+        result = run_cli(["size", "claude"], size_env)
+        assert result.returncode == 0 and result.stdout == "claude 75%\n", result.stdout
+        result = run_cli(["size", "50%"], size_env)
+        assert result.returncode == 0 and result.stdout == ""
+        result = run_cli(["size"], size_env)
+        assert result.returncode == 0 and result.stdout == "claude 50%\ncmd 50%\n", result.stdout
+        with open(state_path) as handle:
+            state = json.load(handle)
+        assert state["pets"]["claude"]["size"] == 50 and state["pets"]["cmd"]["size"] == 50, state
+        result = run_cli(["size", "cmd", "75%"], size_env)
+        assert result.returncode == 0 and result.stdout == ""
+        with open(state_path) as handle:
+            state = json.load(handle)
+        assert state["pets"]["claude"]["size"] == 50 and state["pets"]["cmd"]["size"] == 75, state
+        result = run_cli(["size", "cmd"], size_env)
+        assert result.returncode == 0 and result.stdout == "cmd 75%\n", result.stdout
+
+        usage_cases = [
+            (["size", "60"], "unknown size '60'; choose 50, 75 or 100"),
+            (["size", "60%"], "unknown size '60%'; choose 50, 75 or 100"),
+            (["size", "-x"], "unexpected argument '-x'"),
+            (["size", "foo"], "unknown pet 'foo'"),
+            (["size", "claude", "x"], "unknown size 'x'; choose 50, 75 or 100"),
+            (["size", "claude", "-x"], "unexpected argument '-x'"),
+            (["size", "claude", "60"], "unknown size '60'; choose 50, 75 or 100"),
+            (["size", "75", "claude"], "unexpected argument 'claude'"),
+            (["size", "claude", "75", "extra"], "unexpected argument 'extra'"),
+        ]
+        for args, message in usage_cases:
+            result = run_cli(args, size_env)
+            assert result.returncode == 2, (args, result.returncode, result.stdout, result.stderr)
+            assert message in result.stderr, (args, result.stderr)
+            assert "Try 'cortex-pets help size' for more information." in result.stderr, (args, result.stderr)
+            assert result.stdout == "", (args, result.stdout)
+
+        expected_size_help = (
+            "Usage: cortex-pets size [pet] [percent]\n"
+            "\n"
+            "Show or set the size of the windows. Works with or without the service.\n"
+            "\n"
+            "Arguments:\n"
+            "  pet           claude or cmd; both when left out\n"
+            "  percent       50, 75 or 100; prints the size when left out\n"
+            "\n"
+            "Options:\n"
+            "  -h, --help    Show this help\n"
+        )
+        result = run_cli(["help", "size"], size_env)
+        assert result.returncode == 0 and result.stdout == expected_size_help, result.stdout
+        result = run_cli(["size", "--help"], size_env)
+        assert result.returncode == 0 and result.stdout == expected_size_help, result.stdout
+        result = run_cli(["--help"], size_env)
+        assert result.returncode == 0 and "  size [pet] [percent]  Show or set the window size\n" in result.stdout
 
         setup_env = dict(off_env)
         setup_env["HOME"] = os.path.join(root, "setup-home")
@@ -759,6 +875,68 @@ def main():
         assert "The service is not running. Start it with: cortex-pets start" in result.stderr
         assert elapsed < 2.5, elapsed
         hang_server.close()
+
+        old_runtime = os.path.join(root, "runtime-old-size")
+        old_socket_path = os.path.join(old_runtime, "cortex-pets", "socket")
+        os.makedirs(os.path.dirname(old_socket_path), exist_ok=True)
+        os.chmod(old_runtime, 0o700)
+        old_state = os.path.join(root, "state-old-size")
+        os.makedirs(os.path.join(old_state, "cortex-pets"), exist_ok=True)
+        old_state_path = os.path.join(old_state, "cortex-pets", "state.json")
+        with open(old_state_path, "w") as handle:
+            handle.write(
+                '{"version":1,"pets":{"claude":{"seen":true,"hidden":"no","size":100},'
+                '"cmd":{"seen":true,"hidden":"no","size":100}}}\n'
+            )
+        with open(old_state_path) as handle:
+            old_before = handle.read()
+        old_server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        old_server.bind(old_socket_path)
+        old_server.listen(4)
+        old_connections = []
+        old_stop = threading.Event()
+
+        def hold_old():
+            try:
+                conn, _ = old_server.accept()
+                old_connections.append(conn)
+                old_stop.wait(3.0)
+            except OSError:
+                pass
+
+        old_thread = threading.Thread(target=hold_old, daemon=True)
+        old_thread.start()
+        old_env = dict(base_env)
+        old_env["XDG_RUNTIME_DIR"] = old_runtime
+        old_env["XDG_STATE_HOME"] = old_state
+        result = run_cli(["size", "claude", "50"], old_env, timeout=5.0)
+        assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)
+        assert result.stdout == "", result.stdout
+        assert (
+            "The running service is older than this command. Restart it with: cortex-pets stop && cortex-pets start"
+            in result.stderr
+        ), result.stderr
+        with open(old_state_path) as handle:
+            old_after = handle.read()
+        assert old_after == old_before, (old_before, old_after)
+        result = run_cli(["size", "claude"], old_env, timeout=5.0)
+        assert result.returncode == 0 and result.stdout == "claude 100%\n", (
+            result.returncode,
+            result.stdout,
+            result.stderr,
+        )
+        old_stop.set()
+        old_thread.join(timeout=2.0)
+        for conn in old_connections:
+            try:
+                conn.close()
+            except OSError:
+                pass
+        old_server.close()
+        try:
+            os.unlink(old_socket_path)
+        except OSError:
+            pass
     finally:
         for proc in daemons:
             if proc.poll() is None:

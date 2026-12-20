@@ -16,6 +16,7 @@ using pets::cli::run_notify;
 using pets::cli::run_service_verb;
 using pets::cli::run_setup;
 using pets::cli::run_show;
+using pets::cli::run_size;
 using pets::cli::run_status;
 
 const char* kMainHelp = R"(Usage: cortex-pets <command> [options]
@@ -27,6 +28,7 @@ Commands:
   enable, disable       Turn starting at login on or off
   status                Service, windows and sessions
   show, hide [pet]      Show or hide the windows
+  size [pet] [percent]  Show or set the window size
   demo                  Run the window demo
   setup [tool]          Connect a tool
   setup --remove [tool] Disconnect a tool
@@ -45,8 +47,8 @@ See 'cortex-pets help <command>' for more.
 
 bool is_known_command(const std::string& name) {
     return name == "start" || name == "stop" || name == "enable" || name == "disable" || name == "status" ||
-           name == "show" || name == "hide" || name == "demo" || name == "setup" || name == "daemon" ||
-           name == "notify" || name == "help";
+           name == "show" || name == "hide" || name == "size" || name == "demo" || name == "setup" ||
+           name == "daemon" || name == "notify" || name == "help";
 }
 
 std::string command_help(const std::string& command) {
@@ -115,6 +117,19 @@ Hide the windows until shown again; needs the service.
 
 Arguments:
   pet           claude or cmd
+
+Options:
+  -h, --help    Show this help
+)";
+    }
+    if (command == "size") {
+        return R"(Usage: cortex-pets size [pet] [percent]
+
+Show or set the size of the windows. Works with or without the service.
+
+Arguments:
+  pet           claude or cmd; both when left out
+  percent       50, 75 or 100; prints the size when left out
 
 Options:
   -h, --help    Show this help
@@ -198,6 +213,27 @@ bool valid_pet(const std::string& pet) {
     return pet == "claude" || pet == "cmd";
 }
 
+int parse_size_value(const std::string& text) {
+    std::string value = text;
+    if (!value.empty() && value.back() == '%')
+        value.pop_back();
+    if (value == "50")
+        return 50;
+    if (value == "75")
+        return 75;
+    if (value == "100")
+        return 100;
+    return 0;
+}
+
+bool starts_with_digit(const std::string& text) {
+    return !text.empty() && text[0] >= '0' && text[0] <= '9';
+}
+
+bool starts_with_dash(const std::string& text) {
+    return !text.empty() && text[0] == '-';
+}
+
 int unknown_command(const std::string& name) {
     return usage_error("unknown command '" + name + "'", "");
 }
@@ -279,6 +315,41 @@ int main(int argc, char** argv) {
         if (first == "show")
             return run_show(pet);
         return run_hide(pet);
+    }
+    if (first == "size") {
+        std::string pet;
+        int size = 0;
+        if (args.size() >= 2) {
+            const std::string& first_arg = args[1];
+            if (valid_pet(first_arg)) {
+                pet = first_arg;
+                if (args.size() >= 3) {
+                    int parsed = parse_size_value(args[2]);
+                    if (parsed == 0) {
+                        if (starts_with_dash(args[2]))
+                            return usage_error("unexpected argument '" + args[2] + "'", "size");
+                        return usage_error("unknown size '" + args[2] + "'; choose 50, 75 or 100", "size");
+                    }
+                    size = parsed;
+                    if (args.size() > 3)
+                        return usage_error("unexpected argument '" + args[3] + "'", "size");
+                }
+            } else {
+                int parsed = parse_size_value(first_arg);
+                if (parsed != 0) {
+                    size = parsed;
+                    if (args.size() > 2)
+                        return usage_error("unexpected argument '" + args[2] + "'", "size");
+                } else if (starts_with_digit(first_arg)) {
+                    return usage_error("unknown size '" + first_arg + "'; choose 50, 75 or 100", "size");
+                } else if (starts_with_dash(first_arg)) {
+                    return usage_error("unexpected argument '" + first_arg + "'", "size");
+                } else {
+                    return usage_error("unknown pet '" + first_arg + "'", "size");
+                }
+            }
+        }
+        return run_size(pet, size);
     }
     if (first == "demo") {
         int rc = no_arguments("demo", args, 1);

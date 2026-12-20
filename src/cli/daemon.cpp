@@ -346,6 +346,30 @@ int run_daemon() {
                     tracker.minimize(pet);
                     sync_changes(now);
                     queue_line(client, R"({"ok":true})");
+                } else if (command == "size") {
+                    if (!message.contains("size") || !message["size"].is_number_integer())
+                        continue;
+                    const auto& raw_size = message["size"];
+                    int size = 0;
+                    if (raw_size == 50)
+                        size = 50;
+                    else if (raw_size == 75)
+                        size = 75;
+                    else if (raw_size == 100)
+                        size = 100;
+                    else
+                        continue;
+                    std::string pet;
+                    if (message.contains("pet")) {
+                        if (!message["pet"].is_string())
+                            continue;
+                        pet = message["pet"].get<std::string>();
+                        if (!pet.empty() && pet != "claude" && pet != "cmd")
+                            continue;
+                    }
+                    tracker.set_size(pet, size);
+                    sync_changes(now);
+                    queue_line(client, R"({"ok":true})");
                 }
             } else if (message.contains("source") && message["source"].is_string() && message.contains("event") &&
                        message["event"].is_string()) {
