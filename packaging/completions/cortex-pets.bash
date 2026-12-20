@@ -56,9 +56,9 @@ _cortex_pets() {
             ;;
         size)
             if (( seen_positional == 0 )); then
-                words="claude cmd 50 75 100 50% 75% 100% -h --help"
+                words="claude cmd 50 75 100 -h --help"
             elif [ "$first_positional" = "claude" ] || [ "$first_positional" = "cmd" ]; then
-                words="50 75 100 50% 75% 100% -h --help"
+                words="50 75 100 -h --help"
             else
                 words="-h --help"
             fi

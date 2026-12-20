@@ -159,6 +159,48 @@ def bash_completion(script, words, cword):
     return [line for line in result.stdout.splitlines() if line]
 
 
+ZSH_COMPLETION_DRIVER = r"""
+zmodload zsh/zpty || exit 2
+typeset -F SECONDS=0
+completion_dir=$1
+dump_file=$2
+
+wait_for() {
+    local expected=$1
+    local output=""
+    local -F deadline
+    deadline=$(( SECONDS + 10.0 ))
+    while (( SECONDS < deadline )); do
+        if zpty -r -t inner chunk 2>/dev/null; then
+            output+="$chunk"
+            if [[ $output == *"$expected"* ]]; then
+                return 0
+            fi
+        else
+            sleep 0.05
+        fi
+    done
+    print -r -- "timed out waiting for ${expected}: ${(q)output}" >&2
+    return 1
+}
+
+zpty -b inner env TERM=dumb zsh -f -i
+zpty -w inner "PROMPT=''; RPROMPT=''; setopt no_beep; fpath=(${(q)completion_dir} \$fpath); autoload -Uz compinit; compinit -u -d ${(q)dump_file}; zstyle ':completion:*' menu no; print -n 'READY'_'MARK'"
+wait_for READY_MARK || exit 1
+
+zpty -w -n inner "cortex-pets size cl"$'\t'
+wait_for claude || exit 1
+
+zpty -w -n inner $'\x15cortex-pets size claude 7\t'
+wait_for 75 || exit 1
+
+zpty -w -n inner $'\x15cortex-pets size 75 \t@DONE@'
+wait_for "size 75 @DONE@" || exit 1
+
+zpty -d inner
+""".lstrip()
+
+
 def check_completions(root, binary):
     bash_script = root / "share/bash-completion/completions/cortex-pets"
     zsh_script = root / "share/zsh/vendor-completions/_cortex-pets"
@@ -180,11 +222,31 @@ def check_completions(root, binary):
     assert set(setup) == {"claude"}, setup
     status = bash_completion(bash_script, ["cortex-pets", "status", "--"], 2)
     assert "--json" in status, status
+    size_first = bash_completion(bash_script, ["cortex-pets", "size", ""], 2)
+    assert set(size_first) == {"claude", "cmd", "50", "75", "100", "-h", "--help"}, size_first
+    assert bash_completion(bash_script, ["cortex-pets", "size", "cl"], 2) == ["claude"]
+    size_pet = bash_completion(bash_script, ["cortex-pets", "size", "claude", ""], 3)
+    assert set(size_pet) == {"50", "75", "100", "-h", "--help"}, size_pet
+    assert bash_completion(bash_script, ["cortex-pets", "size", "claude", "7"], 3) == ["75"]
+    size_value = bash_completion(bash_script, ["cortex-pets", "size", "75", ""], 3)
+    assert set(size_value) == {"-h", "--help"}, size_value
     zsh = shutil.which("zsh")
     if zsh is not None:
         result = run([zsh, "-n", str(zsh_script)])
         assert result.returncode == 0, result.stdout + result.stderr
         assert result.stderr == "", result.stderr
+        with tempfile.TemporaryDirectory(prefix="cortex-pets-zsh-") as temp:
+            temp_root = Path(temp)
+            driver = temp_root / "driver.zsh"
+            driver.write_text(ZSH_COMPLETION_DRIVER)
+            empty = temp_root / "empty"
+            empty.mkdir()
+            result = run(
+                [zsh, "-f", str(driver), str(zsh_script.parent), str(temp_root / "zcompdump")],
+                cwd=empty,
+                timeout=45,
+            )
+            assert result.returncode == 0, result.stdout + result.stderr
 
 
 def main():

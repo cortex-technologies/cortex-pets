@@ -47,24 +47,21 @@ case $words[2] in
     size)
         _arguments \
             '(-h --help)'{-h,--help}'[Show this help]' \
-            '1:pet or percent:->first' \
-            '2:percent:->second'
+            '2:pet or percent:->first' \
+            '3:percent:->second'
         if [[ $state == first ]]; then
             local -a choices
             choices=(
                 'claude:Claude Code'
                 'cmd:Command Code'
-                '50:50%'
-                '75:75%'
-                '100:100%'
-                '50%:50 percent'
-                '75%:75 percent'
-                '100%:100 percent'
+                '50:50 percent'
+                '75:75 percent'
+                '100:100 percent'
             )
             _describe -t choices 'pet or percent' choices
         elif [[ $state == second && ( $words[3] == claude || $words[3] == cmd ) ]]; then
             local -a percents
-            percents=('50:50%' '75:75%' '100:100%' '50%:50 percent' '75%:75 percent' '100%:100 percent')
+            percents=('50:50 percent' '75:75 percent' '100:100 percent')
             _describe -t percents 'percent' percents
         fi
         ;;
