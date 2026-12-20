@@ -2,10 +2,10 @@
   "editor.formatOnSave": false,
   "editor.formatOnSaveMode": "file",
   "editor.codeActionsOnSave": {
-    "source.fixAll": false,
-    "source.organizeImports": false,
-    "source.fixAll.ruff": false,
-    "source.organizeImports.ruff": false
+    "source.fixAll": "never",
+    "source.organizeImports": "never",
+    "source.fixAll.ruff": "never",
+    "source.organizeImports.ruff": "never"
   },
   "files.eol": "\n",
   "files.insertFinalNewline": true,
