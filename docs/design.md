@@ -104,7 +104,7 @@ State kept on disk in `$XDG_STATE_HOME/cortex-pets/state.json` (default `~/.loca
 - `assistant` text block: `said`. `tool_use` block: one step, with description and mood from the tool.
 - `isApiErrorMessage`: `failed`. `stop_reason` set and not `tool_use`: `done`.
 - A transcript entry newer than a waiting signal means the user answered: working again.
-- No entry within 60 s of the prompt: `stopped` (the prompt never became a turn, e.g. a slash command).
+- No entry within 60 s of a prompt that started a turn: `stopped` (the prompt never became a turn, e.g. a slash command). A prompt while the session is already working or waiting and was heard (or already had the timeout off) does not start this timeout. A timed-out session is still polled; a new assistant or user entry brings it back, while an interruption or another event ends the polling.
 
 **Claude subagents.** `<transcript without .jsonl>/subagents/**/agent-*.jsonl`, ignoring names containing `compact` and files unchanged since before the prompt. `agent-*.meta.json` next to it has `model` and `finished`. While helpers run after the main turn ended, the session is `working`, step "Waiting for its helpers", mood `wait`.
 

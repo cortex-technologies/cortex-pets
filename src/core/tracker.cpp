@@ -274,6 +274,8 @@ void Tracker::reset_prompt(Entry& entry, double now) {
     entry.pending_outcome.clear();
     entry.waiting_since = 0;
     entry.heard = false;
+    entry.prompt_timeout_off = false;
+    entry.timeout_stopped = false;
     entry.has_next_poll = false;
 }
 
@@ -299,6 +301,7 @@ void Tracker::update_pid(Entry& entry, const nlohmann::json& event) {
 }
 
 void Tracker::schedule_after_event(Entry& entry, double now) {
+    entry.timeout_stopped = false;
     bool active = false;
     if (entry.session.pet == "claude") {
         active = entry.session.state == "working" || entry.session.state == "waiting";
@@ -314,6 +317,7 @@ void Tracker::schedule_after_event(Entry& entry, double now) {
 }
 
 void Tracker::finish_main(Entry& entry, const std::string& outcome, double now) {
+    entry.timeout_stopped = false;
     if (outcome == "done" && !entry.session.helpers.empty()) {
         entry.pending_outcome = "done";
         entry.session.state = "working";
@@ -332,6 +336,8 @@ void Tracker::finish_main(Entry& entry, const std::string& outcome, double now) 
 }
 
 void Tracker::apply_helpers(Entry& entry, const std::vector<Helper>& helpers, double now) {
+    if (entry.session.state == "stopped" && entry.timeout_stopped)
+        return;
     if (helpers == entry.session.helpers)
         return;
     entry.session.helpers = helpers;
@@ -368,6 +374,9 @@ void Tracker::apply_claude_entry(Entry& entry, const nlohmann::json& value, doub
     std::string type = json_string(value, "type");
     if (type != "assistant" && type != "user" && type != "custom-title" && type != "ai-title")
         return;
+    if (entry.session.state != "working" && entry.session.state != "waiting" &&
+        !(entry.session.state == "stopped" && entry.timeout_stopped))
+        return;
     if (type == "custom-title" || type == "ai-title") {
         std::string title = title_from_entry(value, type);
         if (!title.empty()) {
@@ -399,38 +408,46 @@ void Tracker::apply_claude_entry(Entry& entry, const nlohmann::json& value, doub
     }
     if (stamp < entry.session.started - 2.0)
         return;
-    if (type == "assistant" || type == "user") {
-        entry.heard = true;
-        if (entry.session.state == "waiting" && stamp > entry.waiting_since) {
-            entry.session.state = "working";
-            entry.session.step = "Thinking";
-            entry.session.mood = "think";
-            entry.session.ended = 0;
-            entry.waiting_since = 0;
-        }
-    }
-    if (type == "user") {
-        bool interrupted = false;
-        if (message && message->contains("content") && (*message)["content"].is_array()) {
-            for (const auto& block : (*message)["content"]) {
-                if (block.is_object() && block.contains("text") && block["text"].is_string()) {
-                    const std::string& text = block["text"].get<std::string>();
-                    if (text.rfind("[Request interrupted", 0) == 0) {
-                        interrupted = true;
-                        break;
-                    }
+    bool interrupted = false;
+    if (type == "user" && message && message->contains("content") && (*message)["content"].is_array()) {
+        for (const auto& block : (*message)["content"]) {
+            if (block.is_object() && block.contains("text") && block["text"].is_string()) {
+                const std::string& text = block["text"].get<std::string>();
+                if (text.rfind("[Request interrupted", 0) == 0) {
+                    interrupted = true;
+                    break;
                 }
             }
         }
+    }
+    if (type == "assistant" || type == "user") {
+        entry.heard = true;
         if (interrupted) {
             entry.session.state = "stopped";
             entry.session.ended = now;
             entry.session.helpers.clear();
             entry.pending_outcome.clear();
             entry.waiting_since = 0;
+            entry.timeout_stopped = false;
+            entry.prompt_timeout_off = false;
             entry.has_next_poll = false;
             return;
         }
+        if (entry.session.state == "waiting" && stamp > entry.waiting_since) {
+            entry.session.state = "working";
+            entry.session.step = "Thinking";
+            entry.session.mood = "think";
+            entry.session.ended = 0;
+            entry.waiting_since = 0;
+        } else if (entry.session.state == "stopped" && entry.timeout_stopped) {
+            entry.timeout_stopped = false;
+            entry.session.state = "working";
+            entry.session.ended = 0;
+            entry.waiting_since = 0;
+            entry.pending_outcome.clear();
+        }
+    }
+    if (type == "user") {
         if (!json_truthy(value, "isMeta")) {
             entry.session.state = "working";
             entry.session.step = "Thinking";
@@ -478,6 +495,8 @@ void Tracker::apply_claude_entry(Entry& entry, const nlohmann::json& value, doub
             entry.session.helpers.clear();
             entry.pending_outcome.clear();
             entry.waiting_since = 0;
+            entry.timeout_stopped = false;
+            entry.prompt_timeout_off = false;
             entry.has_next_poll = false;
             return;
         }
@@ -511,12 +530,15 @@ void Tracker::check_process(Entry& entry, double now) {
     } else {
         alive = process_alive_with_start(entry.pid, entry.pid_start);
     }
-    if (!alive && (entry.session.state == "working" || entry.session.state == "waiting")) {
+    if (!alive && (entry.session.state == "working" || entry.session.state == "waiting" ||
+                   (entry.session.state == "stopped" && entry.timeout_stopped))) {
         entry.session.state = "failed";
         entry.session.ended = now;
         entry.session.helpers.clear();
         entry.pending_outcome.clear();
         entry.waiting_since = 0;
+        entry.timeout_stopped = false;
+        entry.prompt_timeout_off = false;
         entry.has_next_poll = false;
     }
 }
@@ -573,7 +595,10 @@ bool Tracker::handle_event(const nlohmann::json& event, double now) {
     std::string transcript_path = json_string(event, "transcript");
     if (source == "claude") {
         if (prompt_event) {
+            bool mid_turn = !created && (entry->session.state == "working" || entry->session.state == "waiting") &&
+                            (entry->heard || entry->prompt_timeout_off);
             reset_prompt(*entry, now);
+            entry->prompt_timeout_off = mid_turn;
             if (!transcript_path.empty()) {
                 entry->transcript_path = transcript_path;
                 entry->transcript.reset_prompt(std::filesystem::path(transcript_path), now);
@@ -732,19 +757,22 @@ bool Tracker::tick(double now) {
                 poll_claude(entry, now);
         }
         if (entry.session.pet == "claude" && entry.session.state == "working" && entry.pending_outcome.empty() &&
-            !entry.heard && now - entry.session.started >= kPromptTimeout) {
+            !entry.heard && !entry.prompt_timeout_off && now - entry.session.started >= kPromptTimeout) {
             entry.session.state = "stopped";
             entry.session.ended = now;
             entry.session.helpers.clear();
             entry.pending_outcome.clear();
             entry.waiting_since = 0;
+            entry.timeout_stopped = true;
         }
-        if (entry.session.state == "working" || entry.session.state == "waiting") {
+        if (entry.session.state == "working" || entry.session.state == "waiting" ||
+            (entry.session.state == "stopped" && entry.timeout_stopped)) {
             check_process(entry, now);
         }
         bool active = false;
         if (entry.session.pet == "claude") {
-            active = entry.session.state == "working" || entry.session.state == "waiting";
+            active = entry.session.state == "working" || entry.session.state == "waiting" ||
+                     (entry.session.state == "stopped" && entry.timeout_stopped && !entry.heard);
         } else {
             active = entry.session.state == "working";
         }
@@ -785,7 +813,7 @@ double Tracker::next_tick_at() const {
         if (entry.has_next_poll)
             consider(entry.next_poll);
         if (entry.session.pet == "claude" && entry.session.state == "working" && entry.pending_outcome.empty() &&
-            !entry.heard) {
+            !entry.heard && !entry.prompt_timeout_off) {
             consider(entry.session.started + kPromptTimeout);
         }
         if (is_terminal(entry.session.state) && entry.session.ended > 0) {

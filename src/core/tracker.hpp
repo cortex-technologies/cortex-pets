@@ -70,6 +70,8 @@ private:
         std::string pending_outcome;
         double waiting_since = 0;
         bool heard = false;
+        bool prompt_timeout_off = false;
+        bool timeout_stopped = false;
         bool has_next_poll = false;
         double next_poll = 0;
     };

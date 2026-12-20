@@ -118,6 +118,17 @@ nlohmann::json prompt_event(const std::string& session, const fs::path& transcri
     return event;
 }
 
+nlohmann::json stop_event(const std::string& session, const fs::path& transcript, const std::string& cwd) {
+    nlohmann::json event = nlohmann::json::object();
+    event["source"] = "claude";
+    event["event"] = "Stop";
+    event["session"] = session;
+    event["pid"] = 77;
+    event["cwd"] = cwd;
+    event["transcript"] = transcript.string();
+    return event;
+}
+
 void set_mtime(const fs::path& path, double seconds) {
     struct timeval times[2];
     times[0].tv_sec = static_cast<time_t>(seconds);
@@ -457,6 +468,189 @@ void test_waiting_and_timeout() {
     fs::remove_all(temp);
 }
 
+void test_mid_turn_prompt() {
+    fs::path temp = make_temp();
+    {
+        fs::path transcript = temp / "mid.jsonl";
+        FakeProc proc;
+        pets::Tracker tracker(proc.ops());
+        double t = 8000.0;
+        tracker.handle_event(prompt_event("mid", transcript, "/p/M"), t);
+        tracker.tick(t);
+        append_line(transcript, user_entry(t + 1.0, nlohmann::json::array({text_block("hi")})));
+        tracker.tick(t + 1.0);
+        tracker.handle_event(prompt_event("mid", transcript, "/p/M"), t + 2.0);
+        tracker.tick(t + 2.0);
+        tracker.tick(t + 62.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+        tracker.tick(t + 122.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+        tracker.tick(t + 602.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+        tracker.handle_event(stop_event("mid", transcript, "/p/M"), t + 603.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "done");
+    }
+    {
+        fs::path transcript = temp / "twice.jsonl";
+        FakeProc proc;
+        pets::Tracker tracker(proc.ops());
+        double t = 8500.0;
+        tracker.handle_event(prompt_event("twice", transcript, "/p/T"), t);
+        tracker.tick(t);
+        append_line(transcript, user_entry(t + 1.0, nlohmann::json::array({text_block("hi")})));
+        tracker.tick(t + 1.0);
+        tracker.handle_event(prompt_event("twice", transcript, "/p/T"), t + 2.0);
+        tracker.tick(t + 62.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+        tracker.handle_event(prompt_event("twice", transcript, "/p/T"), t + 63.0);
+        tracker.tick(t + 63.0);
+        tracker.tick(t + 123.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+        tracker.tick(t + 663.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+    }
+    fs::remove_all(temp);
+}
+
+void test_timeout_revival() {
+    fs::path temp = make_temp();
+    {
+        fs::path transcript = temp / "revive.jsonl";
+        FakeProc proc;
+        pets::Tracker tracker(proc.ops());
+        double base = 9000.0;
+        tracker.handle_event(prompt_event("revive", transcript, "/p/R"), base);
+        tracker.tick(base);
+        tracker.tick(base + 59.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+        tracker.tick(base + 60.0);
+        nlohmann::json snap = tracker.snapshot();
+        CHECK(snap["sessions"][0]["state"] == "stopped");
+        CHECK(snap["sessions"][0]["ended"].get<double>() > 0);
+        nlohmann::json input = nlohmann::json::object();
+        input["file_path"] = "/x/panel.py";
+        append_line(transcript, assistant_entry(base + 61.0, nlohmann::json::array({tool_block("Edit", input)}),
+                                                "claude-sonnet-4-5", "tool_use"));
+        tracker.tick(base + 61.0);
+        snap = tracker.snapshot();
+        CHECK(snap["sessions"][0]["state"] == "working");
+        CHECK(snap["sessions"][0]["ended"].get<double>() == 0.0);
+        CHECK(snap["sessions"][0]["step"] == "Editing panel.py");
+        CHECK(snap["sessions"][0]["mood"] == "work");
+        CHECK(snap["sessions"][0]["steps"] == 1);
+        CHECK(snap["sessions"][0]["model"] == "sonnet");
+    }
+    {
+        fs::path transcript = temp / "revive-done.jsonl";
+        FakeProc proc;
+        pets::Tracker tracker(proc.ops());
+        double base = 9500.0;
+        tracker.handle_event(prompt_event("revive-done", transcript, "/p/R"), base);
+        tracker.tick(base);
+        tracker.tick(base + 60.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "stopped");
+        append_line(transcript,
+                    assistant_entry(base + 61.0, nlohmann::json::array({text_block("Finished")}), "", "end_turn"));
+        tracker.tick(base + 61.0);
+        nlohmann::json snap = tracker.snapshot();
+        CHECK(snap["sessions"][0]["state"] == "done");
+        CHECK(snap["sessions"][0]["ended"].get<double>() > 0);
+        CHECK(snap["sessions"][0]["said"] == "Finished");
+    }
+    fs::remove_all(temp);
+}
+
+void test_timeout_restrictions() {
+    fs::path temp = make_temp();
+    {
+        fs::path transcript = temp / "after-timeout-interrupt.jsonl";
+        FakeProc proc;
+        pets::Tracker tracker(proc.ops());
+        double base = 10000.0;
+        tracker.handle_event(prompt_event("after-interrupt", transcript, "/p/I"), base);
+        tracker.tick(base);
+        tracker.tick(base + 60.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "stopped");
+        append_line(transcript,
+                    user_entry(base + 61.0, nlohmann::json::array({text_block("[Request interrupted by user]")})));
+        tracker.tick(base + 61.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "stopped");
+        nlohmann::json input = nlohmann::json::object();
+        input["file_path"] = "/x/panel.py";
+        append_line(transcript, assistant_entry(base + 62.0, nlohmann::json::array({tool_block("Edit", input)}),
+                                                "claude-opus-4-5", "tool_use"));
+        tracker.tick(base + 70.0);
+        nlohmann::json snap = tracker.snapshot();
+        CHECK(snap["sessions"][0]["state"] == "stopped");
+        CHECK(snap["sessions"][0]["steps"] == 0);
+        CHECK(tracker.next_tick_at() > base + 300.0);
+    }
+    {
+        fs::path transcript = temp / "interrupted.jsonl";
+        FakeProc proc;
+        pets::Tracker tracker(proc.ops());
+        double base = 11000.0;
+        tracker.handle_event(prompt_event("interrupted", transcript, "/p/J"), base);
+        tracker.tick(base);
+        append_line(transcript,
+                    user_entry(base + 1.0, nlohmann::json::array({text_block("[Request interrupted by user]")})));
+        tracker.tick(base + 1.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "stopped");
+        append_line(transcript, assistant_entry(base + 2.0, nlohmann::json::array(), "", "end_turn"));
+        tracker.tick(base + 2.0);
+        CHECK(tracker.snapshot()["sessions"][0]["state"] == "stopped");
+    }
+    fs::remove_all(temp);
+}
+
+void test_timeout_expiry() {
+    fs::path temp = make_temp();
+    fs::path transcript = temp / "timeout-expire.jsonl";
+    FakeProc proc;
+    pets::Tracker tracker(proc.ops());
+    double base = 12000.0;
+    tracker.handle_event(prompt_event("expire", transcript, "/p/E"), base);
+    tracker.tick(base);
+    tracker.tick(base + 60.0);
+    CHECK(tracker.snapshot()["sessions"][0]["state"] == "stopped");
+    double now = base + 60.0;
+    CHECK(tracker.next_tick_at() > now);
+    int steps = 0;
+    while (!tracker.snapshot()["sessions"].empty() && steps < 500) {
+        double next = tracker.next_tick_at();
+        CHECK(next > now);
+        now = next;
+        tracker.tick(now);
+        ++steps;
+    }
+    CHECK(tracker.snapshot()["sessions"].empty());
+    fs::remove_all(temp);
+}
+
+void test_prompt_after_done() {
+    fs::path temp = make_temp();
+    fs::path transcript = temp / "done-prompt.jsonl";
+    FakeProc proc;
+    pets::Tracker tracker(proc.ops());
+    double base = 13000.0;
+    tracker.handle_event(prompt_event("done", transcript, "/p/D"), base);
+    tracker.tick(base);
+    append_line(transcript, user_entry(base + 1.0, nlohmann::json::array({text_block("first")})));
+    tracker.tick(base + 1.0);
+    append_line(transcript, assistant_entry(base + 2.0, nlohmann::json::array({text_block("Done!")}), "", "end_turn"));
+    tracker.tick(base + 2.0);
+    CHECK(tracker.snapshot()["sessions"][0]["state"] == "done");
+    tracker.handle_event(prompt_event("done", transcript, "/p/D"), base + 10.0);
+    tracker.tick(base + 10.0);
+    tracker.tick(base + 69.0);
+    CHECK(tracker.snapshot()["sessions"][0]["state"] == "working");
+    tracker.tick(base + 70.0);
+    nlohmann::json snap = tracker.snapshot();
+    CHECK(snap["sessions"][0]["state"] == "stopped");
+    CHECK(snap["sessions"][0]["ended"].get<double>() > 0);
+    fs::remove_all(temp);
+}
+
 }
 
 int main() {
@@ -465,6 +659,11 @@ int main() {
     test_half_line_truncation_and_huge_line();
     test_subagents();
     test_waiting_and_timeout();
+    test_mid_turn_prompt();
+    test_timeout_revival();
+    test_timeout_restrictions();
+    test_timeout_expiry();
+    test_prompt_after_done();
     test_older_titles();
     return check_failures == 0 ? 0 : 1;
 }
