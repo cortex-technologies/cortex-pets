@@ -71,7 +71,7 @@ An event for an unknown session creates it, so a restarted service recovers by i
 ### Snapshot
 
 ```json
-{"type":"state","version":"0.2.0",
+{"type":"state","version":"0.2.1",
  "pets":{"claude":{"seen":true,"hidden":"no","size":100},"cmd":{"seen":false,"hidden":"no","size":75}},
  "sessions":[{"id":"...","pet":"claude","project":"Mapping","title":"","model":"opus",
    "state":"working","mood":"work","step":"Editing panel.py","said":"...","steps":12,
