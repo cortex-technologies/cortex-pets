@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+out_dir="${1:-docs/media}"
+mkdir -p "$out_dir"
+
+cmake -S . -B build-record -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCORTEX_PETS_RECORDER=ON
+cmake --build build-record --target pets-recorder
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  printf 'ffmpeg is required to encode the GIFs.\n' >&2
+  exit 1
+fi
+
+recorder="build-record/tools/record/pets-recorder"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/cortex-pets-gifs.XXXXXX")"
+trap 'rm -rf "$tmp"' EXIT
+
+record() {
+  local scene="$1"
+  local size="$2"
+  local work="$tmp/$scene"
+  mkdir -p "$work/home" "$work/run" "$work/state"
+  chmod 700 "$work/run"
+  local colors=256
+  if [ "$scene" = "demo-whale" ]; then
+    colors=128
+  fi
+  local scene_filter="split[full][stats];[stats]palettegen=stats_mode=diff:max_colors=$colors[p];[full][p]paletteuse=dither=none:diff_mode=rectangle"
+  env -u WAYLAND_DISPLAY -u DISPLAY \
+    QT_QPA_PLATFORM=offscreen \
+    HOME="$work/home" \
+    XDG_RUNTIME_DIR="$work/run" \
+    XDG_STATE_HOME="$work/state" \
+    "$recorder" "$scene" |
+    ffmpeg -hide_banner -loglevel error -y \
+      -f rawvideo -pix_fmt rgba -s "$size" -framerate 25/2 -i - \
+      -filter_complex "$scene_filter" \
+      -fps_mode passthrough -loop 0 "$out_dir/$scene.gif"
+}
+
+pids=()
+for entry in "demo-crab:368x312" "demo-whale:368x312" "sizes:960x600" "clicks:640x440"; do
+  scene="${entry%%:*}"
+  size="${entry##*:}"
+  record "$scene" "$size" &
+  pids+=("$!")
+done
+
+failed=0
+for pid in "${pids[@]}"; do
+  if ! wait "$pid"; then
+    failed=1
+  fi
+done
+if [ "$failed" -ne 0 ]; then
+  printf 'One or more scenes failed.\n' >&2
+  exit 1
+fi

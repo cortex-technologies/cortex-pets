@@ -17,8 +17,16 @@ for file in "${files[@]}"; do
     status=1
   fi
   size="$(git cat-file -s ":$file")"
-  if [ "$size" -gt 512000 ]; then
-    printf 'Refusing to commit %s: file is larger than 500 KB (%s bytes).\n' "$file" "$size" >&2
+  limit=512000
+  limit_label='500 KB'
+  case "$file" in
+    docs/media/*.gif)
+      limit=3145728
+      limit_label='3 MB'
+      ;;
+  esac
+  if [ "$size" -gt "$limit" ]; then
+    printf 'Refusing to commit %s: file is larger than %s (%s bytes).\n' "$file" "$limit_label" "$size" >&2
     status=1
   fi
   if git show ":$file" | grep -aqE -e '-----BEGIN ([A-Z]+ )*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9_]{36,}|github_pat_[A-Za-z0-9_]{20,}|sk-(ant-)?[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}'; then
