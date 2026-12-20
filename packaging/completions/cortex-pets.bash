@@ -9,7 +9,7 @@ _cortex_pets() {
     local used_all=0
 
     if (( COMP_CWORD == 1 )); then
-        words="start stop enable disable status show hide demo setup help -h --help -V --version"
+        words="start stop enable disable status show hide size demo setup help -h --help -V --version"
         COMPREPLY=( $(compgen -W "$words" -- "$cur") )
         return 0
     fi
@@ -50,6 +50,13 @@ _cortex_pets() {
                 words="-h --help"
             fi
             ;;
+        size)
+            if (( seen_positional == 0 )); then
+                words="claude cmd 50 75 100 50% 75% 100% -h --help"
+            else
+                words="50 75 100 50% 75% 100% -h --help"
+            fi
+            ;;
         setup)
             if (( seen_positional == 0 )); then
                 words="claude cmd"
@@ -64,7 +71,7 @@ _cortex_pets() {
             ;;
         help)
             if (( COMP_CWORD == 2 )); then
-                words="start stop enable disable status show hide demo setup help -h --help"
+                words="start stop enable disable status show hide size demo setup help -h --help"
             else
                 words="-h --help"
             fi

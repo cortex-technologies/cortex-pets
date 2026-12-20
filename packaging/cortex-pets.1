@@ -52,6 +52,15 @@ is
 or
 .BR cmd .
 .TP
+.B size
+.RI [ pet ]
+.RI [ percent ]
+Show or set the window size: 50, 75 or 100. Without a percentage it prints
+the size; without a pet it changes both. Works with or without the service.
+A running service applies the change at once; without it the command writes
+the state file. If an older service answers without confirming, nothing is
+changed and the command exits 1.
+.TP
 .B demo
 Show the window demo. Works with or without the service.
 .TP
@@ -160,6 +169,7 @@ cortex-pets enable
 cortex-pets start
 cortex-pets status
 cortex-pets status \-\-json
+cortex-pets size claude 75
 cortex-pets setup \-\-remove \-\-all
 .fi
 .SH SEE ALSO

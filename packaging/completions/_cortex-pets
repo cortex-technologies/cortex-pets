@@ -11,6 +11,7 @@ commands=(
     'status:Service, windows and sessions'
     'show:Show or hide the windows'
     'hide:Show or hide the windows'
+    'size:Show or set the window size'
     'demo:Run the window demo'
     'setup:Connect a tool'
     'help:Show help for a command'
@@ -42,6 +43,27 @@ case $words[2] in
             '(-h --help)'{-h,--help}'[Show this help]' \
             '2:pet:->pet'
         [[ $state == pet ]] && _describe -t pets 'pet' pets
+        ;;
+    size)
+        _arguments \
+            '(-h --help)'{-h,--help}'[Show this help]' \
+            '1:pet or percent:->first' \
+            '2:percent:->second'
+        if [[ $state == first ]]; then
+            local -a choices
+            choices=(
+                'claude:Claude Code'
+                'cmd:Command Code'
+                '50:50%'
+                '75:75%'
+                '100:100%'
+            )
+            _describe -t choices 'pet or percent' choices
+        elif [[ $state == second ]]; then
+            local -a percents
+            percents=('50:50%' '75:75%' '100:100%')
+            _describe -t percents 'percent' percents
+        fi
         ;;
     setup)
         _arguments \
