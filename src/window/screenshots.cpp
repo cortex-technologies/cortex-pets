@@ -81,9 +81,10 @@ void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const st
     view::Label label =
         current_session ? view::page_label(*current_session, sessions, label_time) : view::sleeping_label();
     QFont font;
-    painter.fillRect(QRectF(0, 0, kWidth, kHeight), palette.card);
+    const Layout& layout = layout_for(100);
+    painter.fillRect(QRectF(0, 0, layout.width, layout.height), palette.card);
     painter.save();
-    painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight), Qt::IntersectClip);
+    painter.setClipRect(QRectF(0, 0, layout.width, layout.scene_height), Qt::IntersectClip);
     paint_backdrop(painter, kind);
     bool sleeping = stage.asleep() || stage.current().main().mood() == scene::Mood::Sleep;
     paint_surroundings(painter, kind, sleeping ? time * .4 : time);
@@ -93,28 +94,29 @@ void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const st
         const scene::Scene* out = stage.outgoing(now);
         if (out) {
             painter.save();
-            painter.translate(-direction * kWidth * progress, 0);
+            painter.translate(-direction * scene::kWidth * progress, 0);
             paint_scene(painter, *out, time);
             painter.restore();
         }
         painter.save();
-        painter.translate(direction * kWidth * (1 - progress), 0);
+        painter.translate(direction * scene::kWidth * (1 - progress), 0);
         paint_scene(painter, stage.current(), time);
         painter.restore();
     } else {
         paint_scene(painter, stage.current(), time);
     }
-    paint_controls(painter, hovered, current_index, sessions.size());
+    paint_controls(painter, layout, hovered, current_index, sessions.size());
     painter.restore();
-    paint_words(painter, palette, font, label, foot_width(sessions.size()));
-    paint_dots(painter, palette, font, dots, time);
-    round_corners(painter);
+    paint_words(painter, layout, palette, font, label, foot_width(layout, sessions.size()));
+    paint_dots(painter, layout, palette, font, dots, time);
+    round_corners(painter, layout);
 }
 
 QImage render_image(scene::Kind kind, const Stage& stage, const std::vector<Session>& sessions,
                     const std::string& current, const std::vector<view::PageDot>& dots, bool hovered, double now,
                     double time, double label_time = kLabelTime) {
-    QImage image(kWidth * 2, kHeight * 2, QImage::Format_ARGB32_Premultiplied);
+    const Layout& layout = layout_for(100);
+    QImage image(layout.width * 2, layout.height * 2, QImage::Format_ARGB32_Premultiplied);
     image.setDevicePixelRatio(2.0);
     image.fill(Qt::transparent);
     QPainter painter(&image);
@@ -318,14 +320,15 @@ int write_screenshots(const QString& folder) {
     QFont caption;
     caption.setPixelSize(12);
     painter.setFont(caption);
+    const Layout& layout = layout_for(100);
     for (std::size_t i = 0; i < images.size(); ++i) {
         int col = static_cast<int>(i % columns);
         int row = static_cast<int>(i / columns);
         double x = col * cell_width + 10;
         double y = row * cell_height + 10;
-        painter.drawImage(QRectF(x, y, kWidth, kHeight), images[i].image);
+        painter.drawImage(QRectF(x, y, layout.width, layout.height), images[i].image);
         painter.setPen(QColor("#1a1a1a"));
-        painter.drawText(QRectF(col * cell_width, y + kHeight + 4, cell_width, 22),
+        painter.drawText(QRectF(col * cell_width, y + layout.height + 4, cell_width, 22),
                          static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter), images[i].name);
     }
     painter.end();

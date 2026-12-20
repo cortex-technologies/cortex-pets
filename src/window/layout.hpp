@@ -6,15 +6,43 @@
 
 namespace pets::window {
 
-constexpr int kWidth = 320;
-constexpr int kSceneHeight = 168;
-constexpr int kHeight = 264;
-constexpr int kPadding = 14;
-constexpr int kHeadlineTop = kSceneHeight + 10;
-constexpr int kSaidTop = kSceneHeight + 32;
-constexpr int kLineHeight = 16;
-constexpr int kFootTop = kHeight - 26;
-constexpr std::size_t kMaxDots = 6;
+struct Layout {
+    int percent;
+    int width;
+    int height;
+    int scene_height;
+    double scene_scale;
+    int padding;
+    int corner;
+    int headline_top;
+    int headline_height;
+    int headline_pixels;
+    int said_top;
+    int said_lines;
+    int line_height;
+    int small_pixels;
+    int foot_top;
+    bool short_foot;
+    std::size_t max_dots;
+    double button_radius;
+    double button_reach;
+    double button_y;
+    double close_inset;
+    double minimize_inset;
+    bool buttons_on_hover;
+    double arrow_radius;
+    double arrow_reach;
+    double arrow_inset;
+    double arrow_y;
+};
+
+inline constexpr Layout kLayout100{100, 320,   264, 168, 1,  14, 18, 178, 18,    13, 200, 2,  16, 11,
+                                   238, false, 6,   10,  12, 19, 19, 43,  false, 11, 14,  17, 84};
+
+inline const Layout& layout_for(int percent) {
+    (void)percent;
+    return kLayout100;
+}
 
 enum class Zone { None, Minimize, Close, Previous, Next, Dot };
 
@@ -23,27 +51,27 @@ struct Hit {
     std::size_t dot = 0;
 };
 
-inline QRectF dot_rect(std::size_t index, std::size_t count) {
+inline QRectF dot_rect(const Layout& layout, std::size_t index, std::size_t count) {
     if (count == 0 || index >= count)
         return QRectF();
-    double cx = static_cast<double>(kWidth - kPadding - 4) - 12.0 * static_cast<double>(count - 1 - index);
-    double cy = kFootTop + kLineHeight / 2.0;
+    double cx = static_cast<double>(layout.width - layout.padding - 4) - 12.0 * static_cast<double>(count - 1 - index);
+    double cy = layout.foot_top + layout.line_height / 2.0;
     return QRectF(cx - 6, cy - 10, 12, 20);
 }
 
-inline Hit hit_test(QPointF at, std::size_t current, std::size_t count) {
+inline Hit hit_test(const Layout& layout, QPointF at, std::size_t current, std::size_t count) {
     auto near = [&](double x, double y, double radius) { return std::hypot(at.x() - x, at.y() - y) <= radius; };
-    if (near(kWidth - 19, 19, 12))
+    if (near(layout.width - layout.close_inset, layout.button_y, layout.button_reach))
         return {Zone::Close, 0};
-    if (near(kWidth - 43, 19, 12))
+    if (near(layout.width - layout.minimize_inset, layout.button_y, layout.button_reach))
         return {Zone::Minimize, 0};
-    if (current > 0 && near(17, 84, 14))
+    if (current > 0 && near(layout.arrow_inset, layout.arrow_y, layout.arrow_reach))
         return {Zone::Previous, 0};
-    if (current + 1 < count && near(kWidth - 17, 84, 14))
+    if (current + 1 < count && near(layout.width - layout.arrow_inset, layout.arrow_y, layout.arrow_reach))
         return {Zone::Next, 0};
-    if (count >= 2 && count <= kMaxDots) {
+    if (count >= 2 && count <= layout.max_dots) {
         for (std::size_t i = 0; i < count; ++i) {
-            QRectF box = dot_rect(i, count);
+            QRectF box = dot_rect(layout, i, count);
             if (std::abs(at.x() - box.center().x()) <= 6 && std::abs(at.y() - box.center().y()) <= 10)
                 return {Zone::Dot, i};
         }

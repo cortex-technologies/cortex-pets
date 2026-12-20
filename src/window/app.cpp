@@ -3,6 +3,7 @@
 #include "view/snapshot.hpp"
 #include "window/app.hpp"
 #include "window/daemon_client.hpp"
+#include "window/layout.hpp"
 #include "window/pet_window.hpp"
 #include "window/position_store.hpp"
 #include "window/screen_lock.hpp"
@@ -10,6 +11,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QSize>
 #include <QTimer>
 #include <chrono>
 #include <cstdio>
@@ -105,8 +107,9 @@ struct App::Impl : QObject {
             screens.append(screen->geometry());
         }
         for (int i = 0; i < 2; ++i) {
-            if (windows[i] && !mostly_visible(windows[i]->pos(), screens)) {
-                windows[i]->move(default_position(kind_for(i), available, demo));
+            if (windows[i] && !mostly_visible(QRect(windows[i]->pos(), windows[i]->size()), screens)) {
+                windows[i]->move(
+                    default_position(kind_for(i), available, windows[i]->size(), layout_for(100).width, demo));
             }
         }
     }

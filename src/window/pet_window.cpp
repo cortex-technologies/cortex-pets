@@ -71,6 +71,7 @@ struct PetWindow::Impl : QObject {
     PetWindow* owner;
     scene::Kind kind;
     bool demo;
+    int percent = 100;
     std::string pet;
     Stage stage;
     view::Pages pages;
@@ -123,7 +124,11 @@ struct PetWindow::Impl : QObject {
         timer.setTimerType(Qt::PreciseTimer);
         connect(&timer, &QTimer::timeout, this, [this] { tick(); });
         apply_initial_position();
-        foot = foot_width(0);
+        foot = foot_width(layout(), 0);
+    }
+
+    const Layout& layout() const {
+        return layout_for(percent);
     }
 
     double current_now() const {
@@ -133,21 +138,40 @@ struct PetWindow::Impl : QObject {
         return std::max(value, last_now);
     }
 
+    QScreen* screen_for_center(QPoint center) const {
+        for (QScreen* screen : QGuiApplication::screens()) {
+            if (screen->geometry().contains(center))
+                return screen;
+        }
+        return QGuiApplication::primaryScreen();
+    }
+
     void apply_initial_position() {
         QScreen* primary = QGuiApplication::primaryScreen();
         QRect available = primary ? primary->availableGeometry() : QRect(0, 0, 1280, 720);
         QList<QRect> screens;
-        for (QScreen* screen : QGuiApplication::screens()) {
+        for (QScreen* screen : QGuiApplication::screens())
             screens.append(screen->geometry());
-        }
+        const Layout& current = layout();
         if (!demo) {
-            std::optional<QPoint> saved = load_position(pet);
-            if (saved && mostly_visible(*saved, screens)) {
-                owner->move(*saved);
-                return;
+            std::optional<SavedPosition> saved = load_position(pet);
+            if (saved) {
+                QSize saved_size(layout_for(saved->percent).width, layout_for(saved->percent).height);
+                QRect saved_rect(saved->at, saved_size);
+                QPoint at = saved->at;
+                if (saved->percent != percent) {
+                    QScreen* screen = screen_for_center(saved_rect.center());
+                    QRect geometry = screen ? screen->geometry() : QRect(0, 0, 1280, 720);
+                    at = resized_position(saved_rect, QSize(current.width, current.height), geometry);
+                }
+                if (mostly_visible(QRect(at, QSize(current.width, current.height)), screens)) {
+                    owner->move(at);
+                    return;
+                }
             }
         }
-        owner->move(default_position(kind, available, demo));
+        owner->move(
+            default_position(kind, available, QSize(current.width, current.height), layout_for(100).width, demo));
     }
 
     void set_sessions(const std::vector<Session>& sessions, double now) {
@@ -179,7 +203,7 @@ struct PetWindow::Impl : QObject {
         refresh_text(current, false);
         refresh_timer(current);
         if (shown && !locked)
-            owner->update(QRect(0, kSceneHeight, kWidth, kHeight - kSceneHeight));
+            owner->update(QRect(0, layout().scene_height, layout().width, layout().height - layout().scene_height));
     }
 
     void set_locked(bool value, double now) {
@@ -224,7 +248,7 @@ struct PetWindow::Impl : QObject {
         stage.sync(pages.sessions(), current_id, move, now);
         stage.step(dt, now);
         animation_time += dt;
-        owner->update(QRect(0, 0, kWidth, kSceneHeight));
+        owner->update(QRect(0, 0, layout().width, layout().scene_height));
         refresh_text(now, false);
         refresh_timer(now);
     }
@@ -256,7 +280,7 @@ struct PetWindow::Impl : QObject {
             next_label = view::page_label(*current, pages.sessions(), now);
             next_dots = pages.dots(now);
         }
-        int next_foot = foot_width(pages.count());
+        int next_foot = foot_width(layout(), pages.count());
         bool any_pulse = false;
         for (const view::PageDot& dot : next_dots) {
             if (dot.pulsing)
@@ -269,7 +293,7 @@ struct PetWindow::Impl : QObject {
         foot = next_foot;
         last_any_pulse = any_pulse;
         if (changed && shown)
-            owner->update(QRect(0, kSceneHeight, kWidth, kHeight - kSceneHeight));
+            owner->update(QRect(0, layout().scene_height, layout().width, layout().height - layout().scene_height));
     }
 
     void show_impl() {
@@ -307,23 +331,24 @@ struct PetWindow::Impl : QObject {
         stage.sync(pages.sessions(), current_id, move, now);
         stage.step(0, now);
         refresh_text(now, true);
-        owner->update(QRect(0, 0, kWidth, kSceneHeight));
-        owner->update(QRect(0, kSceneHeight, kWidth, kHeight - kSceneHeight));
+        owner->update(QRect(0, 0, layout().width, layout().scene_height));
+        owner->update(QRect(0, layout().scene_height, layout().width, layout().height - layout().scene_height));
         refresh_timer(now);
     }
 
     void ensure_backdrop() {
+        const Layout& current = layout();
         QSize size = owner->size();
         qreal dpr = owner->devicePixelRatioF();
         if (has_backdrop && cached_backdrop_size == size && cached_backdrop_dpr == dpr)
             return;
-        QPixmap picture(qRound(kWidth * dpr), qRound(kHeight * dpr));
+        QPixmap picture(qRound(current.width * dpr), qRound(current.height * dpr));
         picture.setDevicePixelRatio(dpr);
         picture.fill(Qt::transparent);
         QPainter painter(&picture);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.fillRect(QRectF(0, 0, kWidth, kHeight), palette_for(kind).card);
-        painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight), Qt::IntersectClip);
+        painter.fillRect(QRectF(0, 0, current.width, current.height), palette_for(kind).card);
+        painter.setClipRect(QRectF(0, 0, current.width, current.scene_height), Qt::IntersectClip);
         paint_backdrop(painter, kind);
         painter.end();
         backdrop_cache = std::move(picture);
@@ -345,24 +370,25 @@ struct PetWindow::Impl : QObject {
         QPainter painter(&scenery_cache);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.save();
-        painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight));
+        painter.setClipRect(QRectF(0, 0, layout().width, layout().scene_height));
         paint_surroundings(painter, kind, scenery_phase);
         painter.restore();
-        round_corners(painter);
+        round_corners(painter, layout());
     }
 
     void ensure_words() {
+        const Layout& current = layout();
         QSize size = owner->size();
         qreal dpr = owner->devicePixelRatioF();
         if (has_words && cached_words_size == size && cached_words_dpr == dpr && cached_words_foot == foot &&
             same_label(cached_words_label, label))
             return;
-        QPixmap picture(qRound(kWidth * dpr), qRound(kHeight * dpr));
+        QPixmap picture(qRound(current.width * dpr), qRound(current.height * dpr));
         picture.setDevicePixelRatio(dpr);
         picture.fill(Qt::transparent);
         QPainter painter(&picture);
         painter.setRenderHint(QPainter::Antialiasing);
-        paint_words(painter, palette_for(kind), owner->font(), label, foot);
+        paint_words(painter, current, palette_for(kind), owner->font(), label, foot);
         painter.end();
         words_cache = std::move(picture);
         has_words = true;
@@ -378,38 +404,39 @@ struct PetWindow::Impl : QObject {
         painter.setRenderHint(QPainter::Antialiasing);
         ensure_backdrop();
         ensure_scenery();
-        QRect scene_rect(0, 0, kWidth, kSceneHeight);
-        QRect text_rect(0, kSceneHeight, kWidth, kHeight - kSceneHeight);
+        const Layout& current = layout();
+        QRect scene_rect(0, 0, current.width, current.scene_height);
+        QRect text_rect(0, current.scene_height, current.width, current.height - current.scene_height);
         painter.drawPixmap(0, 0, scenery_cache);
         Palette palette = palette_for(kind);
         if (region.intersects(scene_rect)) {
             painter.save();
-            painter.setClipRect(QRectF(0, 0, kWidth, kSceneHeight), Qt::IntersectClip);
+            painter.setClipRect(QRectF(0, 0, current.width, current.scene_height), Qt::IntersectClip);
             if (stage.sliding(last_now)) {
                 double progress = stage.progress(last_now);
                 int direction = stage.direction();
                 const scene::Scene* out = stage.outgoing(last_now);
                 if (out) {
                     painter.save();
-                    painter.translate(-direction * kWidth * progress, 0);
+                    painter.translate(-direction * scene::kWidth * progress, 0);
                     paint_scene(painter, *out, animation_time);
                     painter.restore();
                 }
                 painter.save();
-                painter.translate(direction * kWidth * (1 - progress), 0);
+                painter.translate(direction * scene::kWidth * (1 - progress), 0);
                 paint_scene(painter, stage.current(), animation_time);
                 painter.restore();
             } else {
                 paint_scene(painter, stage.current(), animation_time);
             }
-            paint_controls(painter, hovered, pages.current_index(), pages.count());
+            paint_controls(painter, current, hovered, pages.current_index(), pages.count());
             painter.restore();
         }
         if (region.intersects(text_rect)) {
             ensure_words();
             painter.drawPixmap(0, 0, words_cache);
             if (!dots.empty())
-                paint_dots(painter, palette, owner->font(), dots, animation_time);
+                paint_dots(painter, current, palette, owner->font(), dots, animation_time);
         }
     }
 
@@ -421,7 +448,7 @@ struct PetWindow::Impl : QObject {
         pressed = true;
         dragging = false;
         control_press = false;
-        Hit hit = hit_test(event->position(), pages.current_index(), pages.count());
+        Hit hit = hit_test(layout(), event->position(), pages.current_index(), pages.count());
         press_hit = hit;
         press_global = event->globalPosition().toPoint();
         if (hit.zone != Zone::None) {
@@ -454,7 +481,7 @@ struct PetWindow::Impl : QObject {
         pressed = false;
         if (control_press) {
             control_press = false;
-            Hit release_hit = hit_test(event->position(), pages.current_index(), pages.count());
+            Hit release_hit = hit_test(layout(), event->position(), pages.current_index(), pages.count());
             bool same =
                 release_hit.zone == press_hit.zone && (press_hit.zone != Zone::Dot || release_hit.dot == press_hit.dot);
             if (!same)
@@ -490,11 +517,11 @@ struct PetWindow::Impl : QObject {
         if (dragging) {
             dragging = false;
             if (!demo)
-                save_position(pet, owner->pos());
+                save_position(pet, owner->pos(), percent);
             return true;
         }
         stage.poke(scene::Point{event->position().x(), event->position().y()});
-        owner->update(QRect(0, 0, kWidth, kSceneHeight));
+        owner->update(QRect(0, 0, layout().width, layout().scene_height));
         return true;
     }
 };
@@ -505,7 +532,7 @@ PetWindow::PetWindow(scene::Kind kind, bool demo)
       impl_(nullptr) {
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
-    setFixedSize(kWidth, kHeight);
+    setFixedSize(layout_for(100).width, layout_for(100).height);
     setMouseTracking(true);
     setWindowTitle(kind == scene::Kind::Crab ? "Cortex Pets: Claude Code" : "Cortex Pets: Command Code");
     impl_ = new Impl(this, kind, demo);
@@ -570,13 +597,15 @@ void PetWindow::wheelEvent(QWheelEvent* event) {
 void PetWindow::enterEvent(QEnterEvent* event) {
     QWidget::enterEvent(event);
     impl_->hovered = true;
-    update(QRect(0, 0, kWidth, kSceneHeight));
+    const Layout& layout = impl_->layout();
+    update(QRect(0, 0, layout.width, layout.scene_height));
 }
 
 void PetWindow::leaveEvent(QEvent* event) {
     QWidget::leaveEvent(event);
     impl_->hovered = false;
-    update(QRect(0, 0, kWidth, kSceneHeight));
+    const Layout& layout = impl_->layout();
+    update(QRect(0, 0, layout.width, layout.scene_height));
 }
 
 }

@@ -51,29 +51,31 @@ Session session(const std::string& id, const std::string& state = "working", con
 }
 
 void test_hit_test() {
-    check(hit_test({301, 19}, 0, 1).zone == Zone::Close, "close button");
-    check(hit_test({277, 19}, 0, 1).zone == Zone::Minimize, "minimize button");
-    check(hit_test({301, 19}, 0, 1).zone != Zone::Minimize, "close not minimize");
+    const Layout& layout = layout_for(100);
+    check(hit_test(layout, {301, 19}, 0, 1).zone == Zone::Close, "close button");
+    check(hit_test(layout, {277, 19}, 0, 1).zone == Zone::Minimize, "minimize button");
+    check(hit_test(layout, {301, 19}, 0, 1).zone != Zone::Minimize, "close not minimize");
 
-    check(hit_test({17, 84}, 0, 1).zone == Zone::None, "no previous on first page");
-    check(hit_test({303, 84}, 0, 1).zone == Zone::None, "no next on one page");
+    check(hit_test(layout, {17, 84}, 0, 1).zone == Zone::None, "no previous on first page");
+    check(hit_test(layout, {303, 84}, 0, 1).zone == Zone::None, "no next on one page");
 
-    check(hit_test({17, 84}, 1, 2).zone == Zone::Previous, "previous exists");
-    check(hit_test({303, 84}, 0, 2).zone == Zone::Next, "next exists");
-    check(hit_test({17, 84}, 1, 2).zone != Zone::Next, "previous not next");
-    check(hit_test({303, 84}, 1, 2).zone == Zone::None, "no next on last page");
+    check(hit_test(layout, {17, 84}, 1, 2).zone == Zone::Previous, "previous exists");
+    check(hit_test(layout, {303, 84}, 0, 2).zone == Zone::Next, "next exists");
+    check(hit_test(layout, {17, 84}, 1, 2).zone != Zone::Next, "previous not next");
+    check(hit_test(layout, {303, 84}, 1, 2).zone == Zone::None, "no next on last page");
 
     for (std::size_t count : {std::size_t{2}, std::size_t{6}}) {
         for (std::size_t i = 0; i < count; ++i) {
-            QPointF center = dot_rect(i, count).center();
-            Hit hit = hit_test(center, 0, count);
+            QPointF center = dot_rect(layout, i, count).center();
+            Hit hit = hit_test(layout, center, 0, count);
             check(hit.zone == Zone::Dot && hit.dot == i, "dot hit");
         }
     }
-    check(hit_test(dot_rect(0, 2).center(), 0, 1).zone == Zone::None, "one page no dots");
-    check(hit_test(dot_rect(0, 7).center(), 0, 7).zone == Zone::None, "seven pages no dots");
-    check(hit_test(dot_rect(6, 6).center() + QPointF{0, 11}, 0, 6).zone == Zone::None, "dot box height");
-    check(dot_rect(1, 1).isNull(), "out of range dot rect");
+    check(hit_test(layout, dot_rect(layout, 0, 2).center(), 0, 1).zone == Zone::None, "one page no dots");
+    check(hit_test(layout, dot_rect(layout, 0, 7).center(), 0, 7).zone == Zone::None, "seven pages no dots");
+    check(hit_test(layout, dot_rect(layout, 6, 6).center() + QPointF{0, 11}, 0, 6).zone == Zone::None,
+          "dot box height");
+    check(dot_rect(layout, 1, 1).isNull(), "out of range dot rect");
 }
 
 void test_stage() {
@@ -225,19 +227,27 @@ void test_stage() {
 }
 
 void test_positions() {
-    QList<QRect> half = {QRect(0, 0, kWidth / 2, kHeight)};
-    check(mostly_visible(QPoint(0, 0), half), "exactly half visible");
-    check(!mostly_visible(QPoint(0, 0), {QRect(0, 0, kWidth / 2 - 1, kHeight)}), "less than half visible");
-    check(!mostly_visible(QPoint(0, 0), {QRect(1000, 1000, 1920, 1080)}), "off screen");
-    check(!mostly_visible(QPoint(500, 500), {QRect(1000, 1000, 1920, 1080)}), "off screen far");
-    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, kWidth / 2, kHeight), QRect(kWidth / 2, 0, kWidth / 2, kHeight)}),
+    const Layout& layout = layout_for(100);
+    QSize full(layout.width, layout.height);
+    QList<QRect> half = {QRect(0, 0, layout.width / 2, layout.height)};
+    check(mostly_visible(QRect(QPoint(0, 0), full), half), "exactly half visible");
+    check(!mostly_visible(QRect(QPoint(0, 0), full), {QRect(0, 0, layout.width / 2 - 1, layout.height)}),
+          "less than half visible");
+    check(!mostly_visible(QRect(QPoint(0, 0), full), {QRect(1000, 1000, 1920, 1080)}), "off screen");
+    check(!mostly_visible(QRect(QPoint(500, 500), full), {QRect(1000, 1000, 1920, 1080)}), "off screen far");
+    check(mostly_visible(QRect(QPoint(0, 0), full), {QRect(0, 0, layout.width / 2, layout.height),
+                                                     QRect(layout.width / 2, 0, layout.width / 2, layout.height)}),
           "two screens span");
-    check(mostly_visible(QPoint(0, 0), {QRect(0, 0, kWidth, kHeight / 2)}), "exact half height");
+    check(mostly_visible(QRect(QPoint(0, 0), full), {QRect(0, 0, layout.width, layout.height / 2)}),
+          "exact half height");
 
     QRect available(0, 0, 1920, 1080);
-    check(default_position(scene::Kind::Whale, available, false) == QPoint(1575, 791), "whale default position");
-    check(default_position(scene::Kind::Crab, available, false) == QPoint(1239, 791), "crab default position");
-    check(default_position(scene::Kind::Whale, available, true) == QPoint(1575, 511), "demo default position");
+    check(default_position(scene::Kind::Whale, available, full, layout.width, false) == QPoint(1575, 791),
+          "whale default position");
+    check(default_position(scene::Kind::Crab, available, full, layout.width, false) == QPoint(1239, 791),
+          "crab default position");
+    check(default_position(scene::Kind::Whale, available, full, layout.width, true) == QPoint(1575, 511),
+          "demo default position");
 
     std::filesystem::path home =
         std::filesystem::temp_directory_path() / ("pets-window-test-" + std::to_string(::getpid()));
@@ -245,9 +255,9 @@ void test_positions() {
     std::filesystem::create_directories(home);
     setenv("XDG_STATE_HOME", home.c_str(), 1);
     check(!load_position("claude").has_value(), "missing position");
-    check(save_position("claude", QPoint(123, 45)), "save position");
+    check(save_position("claude", QPoint(123, 45), 100), "save position");
     auto loaded = load_position("claude");
-    check(loaded.has_value() && *loaded == QPoint(123, 45), "load position");
+    check(loaded.has_value() && loaded->at == QPoint(123, 45) && loaded->percent == 100, "load position");
     std::filesystem::create_directories(pets::state_file().parent_path());
     {
         std::ofstream broken(pets::state_file().parent_path() / "cmd.pos");
@@ -278,7 +288,8 @@ std::vector<Session> two_pages() {
 }
 
 QImage words_of(PetWindow& window) {
-    QRect words(kPadding, kSceneHeight, 200, 60);
+    const Layout& layout = layout_for(100);
+    QRect words(layout.padding, layout.scene_height, 200, 60);
     return window.grab(words).toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
 }
 
@@ -308,6 +319,7 @@ bool same_color(QColor a, QColor b) {
 }
 
 void test_proportions() {
+    const Layout& layout = layout_for(100);
     for (scene::Kind kind : {scene::Kind::Crab, scene::Kind::Whale}) {
         PetWindow window(kind, true);
         window.set_sessions(two_pages(), 10);
@@ -320,21 +332,21 @@ void test_proportions() {
         };
         auto has_text = [&](double top, double bottom) {
             for (int y = static_cast<int>(std::ceil(top * scale)); y < static_cast<int>(bottom * scale); ++y) {
-                for (int x = static_cast<int>(20 * scale); x < static_cast<int>((kWidth - 20) * scale); ++x) {
+                for (int x = static_cast<int>(20 * scale); x < static_cast<int>((layout.width - 20) * scale); ++x) {
                     if (!same_color(image.pixelColor(x, y), card))
                         return true;
                 }
             }
             return false;
         };
-        check(image.height() == qRound(kHeight * scale), "window height follows the scale");
-        check(!same_color(color_at(120, kSceneHeight - 2), card), "scene reaches its full height");
-        check(same_color(color_at(120, kSceneHeight + 2), card), "card starts below the scene");
-        check(has_text(kHeadlineTop, kHeadlineTop + 18), "headline is in its row");
-        check(!has_text(kSceneHeight + 1, kHeadlineTop), "space above the headline");
-        check(has_text(kSaidTop, kSaidTop + kLineHeight), "message is in its row");
-        check(has_text(kFootTop, kFootTop + kLineHeight), "footer is in its row");
-        check(!has_text(kFootTop + kLineHeight, kHeight - 1), "space below the footer");
+        check(image.height() == qRound(layout.height * scale), "window height follows the scale");
+        check(!same_color(color_at(120, layout.scene_height - 2), card), "scene reaches its full height");
+        check(same_color(color_at(120, layout.scene_height + 2), card), "card starts below the scene");
+        check(has_text(layout.headline_top, layout.headline_top + layout.headline_height), "headline is in its row");
+        check(!has_text(layout.scene_height + 1, layout.headline_top), "space above the headline");
+        check(has_text(layout.said_top, layout.said_top + layout.line_height), "message is in its row");
+        check(has_text(layout.foot_top, layout.foot_top + layout.line_height), "footer is in its row");
+        check(!has_text(layout.foot_top + layout.line_height, layout.height - 1), "space below the footer");
     }
 }
 
