@@ -8,6 +8,9 @@
 #include "window/position_store.hpp"
 #include "window/screen_lock.hpp"
 
+#include "core/paths.hpp"
+#include "core/store.hpp"
+
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QScreen>
@@ -35,6 +38,7 @@ struct App::Impl : QObject {
     bool started = false;
     bool finished = false;
     PetWindow* windows[2] = {nullptr, nullptr};
+    int percent[2] = {100, 100};
     bool raw_visible[2] = {false, false};
     bool suppress[2] = {false, false};
     double suppress_start[2] = {0, 0};
@@ -109,7 +113,7 @@ struct App::Impl : QObject {
         for (int i = 0; i < 2; ++i) {
             if (windows[i] && !mostly_visible(QRect(windows[i]->pos(), windows[i]->size()), screens)) {
                 windows[i]->move(
-                    default_position(kind_for(i), available, windows[i]->size(), layout_for(100).width, demo));
+                    default_position(kind_for(i), available, windows[i]->size(), layout_for(percent[1]).width, demo));
             }
         }
     }
@@ -157,7 +161,7 @@ struct App::Impl : QObject {
     }
 
     void create_window(int index) {
-        PetWindow* window = new PetWindow(kind_for(index), false);
+        PetWindow* window = new PetWindow(kind_for(index), false, percent[index], layout_for(percent[1]).width);
         windows[index] = window;
         connect(window, &PetWindow::minimize_requested, this, [this, index] {
             double now = wall_seconds();
@@ -176,6 +180,14 @@ struct App::Impl : QObject {
 
     void on_snapshot(const view::Snapshot& snapshot) {
         double now = wall_seconds();
+        int sizes[2] = {snapshot.claude.size, snapshot.cmd.size};
+        for (int i = 0; i < 2; ++i) {
+            if (valid_size(sizes[i]) && sizes[i] != percent[i]) {
+                percent[i] = sizes[i];
+                if (windows[i])
+                    windows[i]->set_size(sizes[i]);
+            }
+        }
         bool visible[2] = {snapshot.claude.visible, snapshot.cmd.visible};
         for (int i = 0; i < 2; ++i) {
             if (suppress[i]) {
@@ -244,8 +256,11 @@ struct App::Impl : QObject {
     bool start_demo() {
         std::printf("Demo: swipe sideways or use the arrows to change pages.\n");
         std::fflush(stdout);
+        PersistedState state = load_state(state_file());
+        percent[0] = state.claude.size;
+        percent[1] = state.cmd.size;
         for (int i = 0; i < 2; ++i) {
-            PetWindow* window = new PetWindow(kind_for(i), true);
+            PetWindow* window = new PetWindow(kind_for(i), true, percent[i], layout_for(percent[1]).width);
             windows[i] = window;
             connect(window, &PetWindow::minimize_requested, this, [this, i] { close_demo_window(i); });
             connect(window, &PetWindow::close_requested, this, [this, i] { close_demo_window(i); });

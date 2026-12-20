@@ -20,7 +20,8 @@ namespace pets::window {
 class PetWindow : public QWidget {
     Q_OBJECT
 public:
-    PetWindow(scene::Kind kind, bool demo);
+    PetWindow(scene::Kind kind, bool demo, int percent, int whale_width);
+    void set_size(int percent);
     void set_sessions(const std::vector<Session>& sessions, double now);
     void set_locked(bool locked, double now);
 

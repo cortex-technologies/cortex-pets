@@ -233,6 +233,28 @@ def main():
         assert pid_alive(pid4), "window died on horizontal wheel buttons"
         assert find_windows(claude_title), "window vanished on horizontal wheel buttons"
 
+        result = run_cli(["size", "claude", "50"])
+        assert result.returncode == 0 and result.stdout == "", (result.returncode, result.stdout, result.stderr)
+        small = wait_for(
+            lambda: (lambda g: g if g["WIDTH"] == 160 and g["HEIGHT"] == 132 else None)(geometry(again)),
+            timeout=5.0,
+            message="window resized to 50",
+        )
+        assert window_pid(again) == pid4 and pid_alive(pid4), (pid4, window_pid(again))
+        assert small["X"] + small["WIDTH"] == geom["X"] + geom["WIDTH"], (geom, small)
+        assert small["Y"] + small["HEIGHT"] == geom["Y"] + geom["HEIGHT"], (geom, small)
+        result = run_cli(["size", "claude", "100"])
+        assert result.returncode == 0 and result.stdout == "", (result.returncode, result.stdout, result.stderr)
+        large = wait_for(
+            lambda: (lambda g: g if g["WIDTH"] == geom["WIDTH"] and g["HEIGHT"] == geom["HEIGHT"] else None)(
+                geometry(again)
+            ),
+            timeout=5.0,
+            message="window resized to 100",
+        )
+        assert large["X"] == geom["X"] and large["Y"] == geom["Y"], (geom, large)
+        assert window_pid(again) == pid4 and pid_alive(pid4), (pid4, window_pid(again))
+
         daemon.kill()
         daemon.wait(timeout=5.0)
         wait_gone(pid4, timeout=5.0, message="window program after daemon killed")

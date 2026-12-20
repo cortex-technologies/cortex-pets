@@ -72,6 +72,7 @@ struct PetWindow::Impl : QObject {
     scene::Kind kind;
     bool demo;
     int percent = 100;
+    int whale_width = 320;
     std::string pet;
     Stage stage;
     view::Pages pages;
@@ -111,11 +112,13 @@ struct PetWindow::Impl : QObject {
     view::Label cached_words_label;
     int cached_words_foot = -1;
 
-    Impl(PetWindow* widget, scene::Kind scene_kind, bool demo_mode)
+    Impl(PetWindow* widget, scene::Kind scene_kind, bool demo_mode, int size_percent, int whale_width_value)
         : QObject(widget),
           owner(widget),
           kind(scene_kind),
           demo(demo_mode),
+          percent(size_percent),
+          whale_width(whale_width_value),
           pet(scene_kind == scene::Kind::Crab ? "claude" : "cmd"),
           stage(scene_kind, std::random_device{}()) {
         anchor_time = 0;
@@ -170,8 +173,33 @@ struct PetWindow::Impl : QObject {
                 }
             }
         }
-        owner->move(
-            default_position(kind, available, QSize(current.width, current.height), layout_for(100).width, demo));
+        owner->move(default_position(kind, available, QSize(current.width, current.height), whale_width, demo));
+    }
+
+    void set_size(int next_percent) {
+        if (!valid_size(next_percent) || next_percent == percent)
+            return;
+        const Layout& before = layout();
+        QRect old_rect(owner->pos(), QSize(before.width, before.height));
+        percent = next_percent;
+        const Layout& current = layout();
+        owner->setFixedSize(current.width, current.height);
+        has_backdrop = false;
+        backdrop_cache = QPixmap();
+        scenery_cache = QPixmap();
+        has_words = false;
+        words_cache = QPixmap();
+        foot = foot_width(current, pages.count());
+        QScreen* screen = screen_for_center(old_rect.center());
+        QRect screen_rect = screen ? screen->geometry() : QRect(0, 0, 1280, 720);
+        QPoint position = resized_position(old_rect, QSize(current.width, current.height), screen_rect);
+        owner->move(position);
+        if (!demo) {
+            std::optional<SavedPosition> saved = load_position(pet);
+            if (saved)
+                save_position(pet, position, percent);
+        }
+        owner->update();
     }
 
     void set_sessions(const std::vector<Session>& sessions, double now) {
@@ -348,8 +376,11 @@ struct PetWindow::Impl : QObject {
         QPainter painter(&picture);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.fillRect(QRectF(0, 0, current.width, current.height), palette_for(kind).card);
+        painter.save();
         painter.setClipRect(QRectF(0, 0, current.width, current.scene_height), Qt::IntersectClip);
+        painter.scale(current.scene_scale, current.scene_scale);
         paint_backdrop(painter, kind);
+        painter.restore();
         painter.end();
         backdrop_cache = std::move(picture);
         has_backdrop = true;
@@ -371,6 +402,7 @@ struct PetWindow::Impl : QObject {
         painter.setRenderHint(QPainter::Antialiasing);
         painter.save();
         painter.setClipRect(QRectF(0, 0, layout().width, layout().scene_height));
+        painter.scale(layout().scene_scale, layout().scene_scale);
         paint_surroundings(painter, kind, scenery_phase);
         painter.restore();
         round_corners(painter, layout());
@@ -412,6 +444,8 @@ struct PetWindow::Impl : QObject {
         if (region.intersects(scene_rect)) {
             painter.save();
             painter.setClipRect(QRectF(0, 0, current.width, current.scene_height), Qt::IntersectClip);
+            painter.save();
+            painter.scale(current.scene_scale, current.scene_scale);
             if (stage.sliding(last_now)) {
                 double progress = stage.progress(last_now);
                 int direction = stage.direction();
@@ -429,6 +463,7 @@ struct PetWindow::Impl : QObject {
             } else {
                 paint_scene(painter, stage.current(), animation_time);
             }
+            painter.restore();
             paint_controls(painter, current, hovered, pages.current_index(), pages.count());
             painter.restore();
         }
@@ -520,22 +555,28 @@ struct PetWindow::Impl : QObject {
                 save_position(pet, owner->pos(), percent);
             return true;
         }
-        stage.poke(scene::Point{event->position().x(), event->position().y()});
+        double scale = layout().scene_scale;
+        stage.poke(scene::Point{event->position().x() / scale, event->position().y() / scale});
         owner->update(QRect(0, 0, layout().width, layout().scene_height));
         return true;
     }
 };
 
-PetWindow::PetWindow(scene::Kind kind, bool demo)
+PetWindow::PetWindow(scene::Kind kind, bool demo, int percent, int whale_width)
     : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus |
                            Qt::BypassWindowManagerHint),
       impl_(nullptr) {
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
-    setFixedSize(layout_for(100).width, layout_for(100).height);
+    const Layout& layout = layout_for(percent);
+    setFixedSize(layout.width, layout.height);
     setMouseTracking(true);
     setWindowTitle(kind == scene::Kind::Crab ? "Cortex Pets: Claude Code" : "Cortex Pets: Command Code");
-    impl_ = new Impl(this, kind, demo);
+    impl_ = new Impl(this, kind, demo, percent, whale_width);
+}
+
+void PetWindow::set_size(int percent) {
+    impl_->set_size(percent);
 }
 
 void PetWindow::set_sessions(const std::vector<Session>& sessions, double now) {

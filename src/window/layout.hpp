@@ -38,9 +38,16 @@ struct Layout {
 
 inline constexpr Layout kLayout100{100, 320,   264, 168, 1,  14, 18, 178, 18,    13, 200, 2,  16, 11,
                                    238, false, 6,   10,  12, 19, 19, 43,  false, 11, 14,  17, 84};
+inline constexpr Layout kLayout75{75,  240,   196, 124, .75,  12, 16, 131, 17,    12, 149, 1,  15, 11,
+                                  173, false, 6,   9,   10.5, 16, 16, 37,  false, 10, 13,  15, 62};
+inline constexpr Layout kLayout50{50,  160,  132, 84, .5, 8,  14, 90, 16,   11, 106, 0,  14, 10,
+                                  109, true, 3,   8,  9,  13, 13, 31, true, 8,  11,  12, 42};
 
 inline const Layout& layout_for(int percent) {
-    (void)percent;
+    if (percent == 75)
+        return kLayout75;
+    if (percent == 50)
+        return kLayout50;
     return kLayout100;
 }
 
