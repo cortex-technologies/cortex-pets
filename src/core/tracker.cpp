@@ -374,9 +374,6 @@ void Tracker::apply_claude_entry(Entry& entry, const nlohmann::json& value, doub
     std::string type = json_string(value, "type");
     if (type != "assistant" && type != "user" && type != "custom-title" && type != "ai-title")
         return;
-    if (entry.session.state != "working" && entry.session.state != "waiting" &&
-        !(entry.session.state == "stopped" && entry.timeout_stopped))
-        return;
     if (type == "custom-title" || type == "ai-title") {
         std::string title = title_from_entry(value, type);
         if (!title.empty()) {
@@ -399,6 +396,9 @@ void Tracker::apply_claude_entry(Entry& entry, const nlohmann::json& value, doub
                 entry.session.model = name;
         }
     }
+    if (entry.session.state != "working" && entry.session.state != "waiting" &&
+        !(entry.session.state == "stopped" && entry.timeout_stopped))
+        return;
     double stamp = 0;
     if (value.contains("timestamp")) {
         if (value["timestamp"].is_string())

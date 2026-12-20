@@ -651,6 +651,23 @@ void test_prompt_after_done() {
     fs::remove_all(temp);
 }
 
+void test_title_after_turn_end() {
+    fs::path temp = make_temp();
+    fs::path transcript = temp / "done-title.jsonl";
+    FakeProc proc;
+    pets::Tracker tracker(proc.ops());
+    double base = 14000.0;
+    tracker.handle_event(prompt_event("done-title", transcript, "/p/T"), base);
+    tracker.tick(base);
+    append_raw(transcript, pets::dump_safe(assistant_entry(base + 1.0, nlohmann::json::array(), "", "end_turn")) +
+                               "\n" + pets::dump_safe(title_entry("ai-title", "aiTitle", "After turn")) + "\n");
+    tracker.tick(base + 1.0);
+    nlohmann::json snap = tracker.snapshot();
+    CHECK(snap["sessions"][0]["state"] == "done");
+    CHECK(snap["sessions"][0]["title"] == "After turn");
+    fs::remove_all(temp);
+}
+
 }
 
 int main() {
@@ -664,6 +681,7 @@ int main() {
     test_timeout_restrictions();
     test_timeout_expiry();
     test_prompt_after_done();
+    test_title_after_turn_end();
     test_older_titles();
     return check_failures == 0 ? 0 : 1;
 }
