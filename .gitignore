@@ -56,3 +56,5 @@ settings.json.cortex-pets-*
 .DS_Store
 *.swp
 *~
+
+/docs/conversations/

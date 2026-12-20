@@ -33,6 +33,6 @@ tools/format --check
 - Push to `origin main` after every one or a few commits. Run `git pull --rebase` first. Never force-push, never rewrite pushed commits.
 - Work that can't be finished in small safe steps goes on a short-lived branch, merged by rebase within a day or two.
 - Subject line: imperative, at most 72 characters, says what changes ("Read subagents from Claude transcripts"). A body only when the reason isn't obvious.
-- Never commit secrets, tokens, `.env` files, real transcripts, personal paths or session data. Test fixtures are invented. Exception: the reviewed conversation archive in `docs/conversations/`, with tool output, secrets and personal paths removed.
+- Never commit secrets, tokens, `.env` files, real transcripts, personal paths or session data. Test fixtures are invented.
 - Never commit build output, packages, archives or downloads. A file over 500 KB needs a good reason and the owner's approval.
 - If something sensitive was committed, stop and report it. Don't push.

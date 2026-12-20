@@ -115,7 +115,6 @@ Dependencies point one way: `window` → `view`, `scene`, `core`; `view` → `co
 | `usage.md` | First use, window controls, commands and uninstall |
 | `media/clicks.gif`, `media/sizes.gif` | README recordings of clicking and sizes |
 | `media/demo-crab.gif`, `media/demo-whale.gif` | README recordings of the two demo windows |
-| `conversations/` | Reviewed archive of the development conversation |
 
 ## Rules
 

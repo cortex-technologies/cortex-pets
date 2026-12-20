@@ -1,6 +1,6 @@
 # Cortex Pets
 
-Small floating windows that play while your coding agents work: a crab for Claude Code and a whale for Command Code.
+Small floating windows with a pet that plays while your coding agent works: a crab for Claude Code and a whale for Command Code.
 
 <p><img src="docs/media/demo-crab.gif" width="368" alt="Crab window for Claude Code"> <img src="docs/media/demo-whale.gif" width="368" alt="Whale window for Command Code"></p>
 
@@ -23,7 +23,7 @@ Use `setup claude`, `setup cmd`, or both. A creature appears after that tool's n
 
 ## Clicking
 
-Move the pointer over a window to see the arrows and buttons. Click the pet, a baby, the arrows, the dots, or drag the window to move it.
+Move the pointer over a window to see the arrows and buttons. Click the pet or one of its babies and it does a flip. The arrows and dots switch between sessions, and you can drag the window anywhere.
 
 <img src="docs/media/clicks.gif" width="640" alt="Pointer clicking and dragging a pet window">
 
