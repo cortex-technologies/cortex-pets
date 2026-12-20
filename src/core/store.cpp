@@ -28,11 +28,8 @@ PetState pet_from_json(const nlohmann::json& value) {
         else
             state.hidden = Hidden::No;
     }
-    if (value.contains("size")) {
-        const auto& size = value["size"];
-        if (size.is_number_integer() && (size == 50 || size == 75 || size == 100))
-            state.size = size.get<int>();
-    }
+    if (std::optional<int> size = size_from_json(value))
+        state.size = *size;
     return state;
 }
 

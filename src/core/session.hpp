@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@ struct Session {
 
 std::string hidden_name(int hidden);
 bool valid_size(int size);
+std::optional<int> size_from_json(const nlohmann::json& object);
 nlohmann::json parse_json_safe(const std::string& text);
 std::string dump_safe(const nlohmann::json& value);
 std::string dump_safe(const nlohmann::ordered_json& value);

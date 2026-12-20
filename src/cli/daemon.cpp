@@ -347,17 +347,8 @@ int run_daemon() {
                     sync_changes(now);
                     queue_line(client, R"({"ok":true})");
                 } else if (command == "size") {
-                    if (!message.contains("size") || !message["size"].is_number_integer())
-                        continue;
-                    const auto& raw_size = message["size"];
-                    int size = 0;
-                    if (raw_size == 50)
-                        size = 50;
-                    else if (raw_size == 75)
-                        size = 75;
-                    else if (raw_size == 100)
-                        size = 100;
-                    else
+                    std::optional<int> size = size_from_json(message);
+                    if (!size)
                         continue;
                     std::string pet;
                     if (message.contains("pet")) {
@@ -367,7 +358,7 @@ int run_daemon() {
                         if (!pet.empty() && pet != "claude" && pet != "cmd")
                             continue;
                     }
-                    tracker.set_size(pet, size);
+                    tracker.set_size(pet, *size);
                     sync_changes(now);
                     queue_line(client, R"({"ok":true})");
                 }

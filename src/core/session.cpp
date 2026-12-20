@@ -1,5 +1,7 @@
 #include "core/session.hpp"
 
+#include <cstdint>
+
 namespace pets {
 
 bool operator==(const Helper& a, const Helper& b) {
@@ -20,6 +22,24 @@ std::string hidden_name(int hidden) {
 
 bool valid_size(int size) {
     return size == 50 || size == 75 || size == 100;
+}
+
+std::optional<int> size_from_json(const nlohmann::json& object) {
+    if (!object.is_object())
+        return std::nullopt;
+    auto it = object.find("size");
+    if (it == object.end() || !it->is_number_integer())
+        return std::nullopt;
+    if (it->is_number_unsigned()) {
+        std::uint64_t raw = it->get<std::uint64_t>();
+        if (raw == 50 || raw == 75 || raw == 100)
+            return static_cast<int>(raw);
+        return std::nullopt;
+    }
+    std::int64_t raw = it->get<std::int64_t>();
+    if (raw == 50 || raw == 75 || raw == 100)
+        return static_cast<int>(raw);
+    return std::nullopt;
 }
 
 nlohmann::json parse_json_safe(const std::string& text) {

@@ -420,6 +420,18 @@ void test_persisted_load_and_process() {
     }
 }
 
+void test_size_from_json() {
+    CHECK(!pets::size_from_json(pets::parse_json_safe("{}")).has_value());
+    CHECK(pets::size_from_json(pets::parse_json_safe(R"({"size":75})")) == 75);
+    CHECK(!pets::size_from_json(pets::parse_json_safe(R"({"size":60})")).has_value());
+    CHECK(!pets::size_from_json(pets::parse_json_safe(R"({"size":"75"})")).has_value());
+    CHECK(!pets::size_from_json(pets::parse_json_safe(R"({"size":75.0})")).has_value());
+    CHECK(!pets::size_from_json(pets::parse_json_safe(R"({"size":4294967371})")).has_value());
+    CHECK(!pets::size_from_json(pets::parse_json_safe("[75]")).has_value());
+    CHECK(pets::size_from_json(pets::parse_json_safe(R"({"size":50})")) == 50);
+    CHECK(pets::size_from_json(pets::parse_json_safe(R"({"size":100})")) == 100);
+}
+
 void test_size() {
     FakeProc proc;
     {
@@ -520,6 +532,7 @@ int main() {
     test_titles();
     test_expiry_and_tick();
     test_persisted_load_and_process();
+    test_size_from_json();
     test_size();
     return check_failures == 0 ? 0 : 1;
 }

@@ -133,17 +133,7 @@ int snapshot_size(const nlohmann::json& snapshot, const std::string& pet) {
     const auto& pets = snapshot["pets"];
     if (!pets.contains(pet) || !pets[pet].is_object())
         return 100;
-    const auto& item = pets[pet];
-    if (!item.contains("size") || !item["size"].is_number_integer())
-        return 100;
-    const auto& size = item["size"];
-    if (size == 50)
-        return 50;
-    if (size == 75)
-        return 75;
-    if (size == 100)
-        return 100;
-    return 100;
+    return pets::size_from_json(pets[pet]).value_or(100);
 }
 
 void print_sizes(const std::string& pet, int claude, int cmd) {
