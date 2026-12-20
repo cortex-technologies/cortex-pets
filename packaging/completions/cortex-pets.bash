@@ -4,6 +4,7 @@ _cortex_pets() {
     local cmd=""
     local i
     local seen_positional=0
+    local first_positional=""
     local used_json=0
     local used_remove=0
     local used_all=0
@@ -31,6 +32,9 @@ _cortex_pets() {
             -*)
                 ;;
             *)
+                if (( seen_positional == 0 )); then
+                    first_positional="${COMP_WORDS[i]}"
+                fi
                 seen_positional=1
                 ;;
         esac
@@ -53,8 +57,10 @@ _cortex_pets() {
         size)
             if (( seen_positional == 0 )); then
                 words="claude cmd 50 75 100 50% 75% 100% -h --help"
-            else
+            elif [ "$first_positional" = "claude" ] || [ "$first_positional" = "cmd" ]; then
                 words="50 75 100 50% 75% 100% -h --help"
+            else
+                words="-h --help"
             fi
             ;;
         setup)

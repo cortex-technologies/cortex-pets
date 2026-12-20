@@ -9,7 +9,7 @@ Small floating windows with a creature that plays while your coding agents work.
 The package is for Ubuntu 24.04 and newer on amd64 and uses the system's Qt.
 
 ```bash
-sudo apt install ./cortex-pets_0.1.1_amd64.deb
+sudo apt install ./cortex-pets_0.2.0_amd64.deb
 ```
 
 Installing does not start the service or change any settings.
@@ -34,6 +34,8 @@ Swipe sideways with two fingers, or use the arrows that appear under the mouse, 
 
 `−` hides the window until that tool's next prompt. `×` hides it until you run `cortex-pets show`.
 
+Each window can be 100%, 75% or 50% of its full size. The scene shrinks with the window; the text stays readable and shows less. Run `cortex-pets size` to see the sizes, `cortex-pets size claude 50` to set one tool, or `cortex-pets size 75` for both. The choice is remembered.
+
 The mark above a creature shows the model: Opus wears a crown, Sonnet a quill, Haiku a blossom and Fable a wizard hat.
 
 ## Commands
@@ -44,6 +46,7 @@ The mark above a creature shows the model: Opus wears a crown, Sonnet a quill, H
 | `cortex-pets enable`, `disable` | Turn starting at login on or off |
 | `cortex-pets status` | Show the service, windows and sessions |
 | `cortex-pets show [pet]`, `hide [pet]` | Show or hide the windows; `pet` is `claude` or `cmd` |
+| `cortex-pets size [pet] [percent]` | Show or set the window size: `50`, `75` or `100` |
 | `cortex-pets demo` | Show the example windows |
 | `cortex-pets setup [tool]` | Connect a tool: `claude` or `cmd` |
 | `cortex-pets setup --remove [tool]` | Disconnect a tool; `--all` for every tool |

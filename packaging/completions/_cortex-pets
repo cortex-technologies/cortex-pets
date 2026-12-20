@@ -57,11 +57,14 @@ case $words[2] in
                 '50:50%'
                 '75:75%'
                 '100:100%'
+                '50%:50 percent'
+                '75%:75 percent'
+                '100%:100 percent'
             )
             _describe -t choices 'pet or percent' choices
-        elif [[ $state == second ]]; then
+        elif [[ $state == second && ( $words[3] == claude || $words[3] == cmd ) ]]; then
             local -a percents
-            percents=('50:50%' '75:75%' '100:100%')
+            percents=('50:50%' '75:75%' '100:100%' '50%:50 percent' '75%:75 percent' '100%:100 percent')
             _describe -t percents 'percent' percents
         fi
         ;;
