@@ -62,9 +62,9 @@ void run_for(Stage& stage, double seconds, double start = 0) {
     }
 }
 
-void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const std::vector<Session>& sessions,
-               const std::string& current, const std::vector<view::PageDot>& dots, bool hovered, double now,
-               double time, double label_time) {
+void draw_card(QPainter& painter, int percent, scene::Kind kind, const Stage& stage,
+               const std::vector<Session>& sessions, const std::string& current, const std::vector<view::PageDot>& dots,
+               bool hovered, double now, double time, double label_time) {
     Palette palette = palette_for(kind);
     std::size_t current_index = 0;
     const Session* current_session = nullptr;
@@ -81,10 +81,12 @@ void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const st
     view::Label label =
         current_session ? view::page_label(*current_session, sessions, label_time) : view::sleeping_label();
     QFont font;
-    const Layout& layout = layout_for(100);
+    const Layout& layout = layout_for(percent);
     painter.fillRect(QRectF(0, 0, layout.width, layout.height), palette.card);
     painter.save();
     painter.setClipRect(QRectF(0, 0, layout.width, layout.scene_height), Qt::IntersectClip);
+    painter.save();
+    painter.scale(layout.scene_scale, layout.scene_scale);
     paint_backdrop(painter, kind);
     bool sleeping = stage.asleep() || stage.current().main().mood() == scene::Mood::Sleep;
     paint_surroundings(painter, kind, sleeping ? time * .4 : time);
@@ -105,6 +107,7 @@ void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const st
     } else {
         paint_scene(painter, stage.current(), time);
     }
+    painter.restore();
     paint_controls(painter, layout, hovered, current_index, sessions.size());
     painter.restore();
     paint_words(painter, layout, palette, font, label, foot_width(layout, sessions.size()));
@@ -114,34 +117,35 @@ void draw_card(QPainter& painter, scene::Kind kind, const Stage& stage, const st
 
 QImage render_image(scene::Kind kind, const Stage& stage, const std::vector<Session>& sessions,
                     const std::string& current, const std::vector<view::PageDot>& dots, bool hovered, double now,
-                    double time, double label_time = kLabelTime) {
-    const Layout& layout = layout_for(100);
+                    double time, double label_time = kLabelTime, int percent = 100) {
+    const Layout& layout = layout_for(percent);
     QImage image(layout.width * 2, layout.height * 2, QImage::Format_ARGB32_Premultiplied);
     image.setDevicePixelRatio(2.0);
     image.fill(Qt::transparent);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
-    draw_card(painter, kind, stage, sessions, current, dots, hovered, now, time, label_time);
+    draw_card(painter, percent, kind, stage, sessions, current, dots, hovered, now, time, label_time);
     painter.end();
     return image;
 }
 
 QImage animated_shot(scene::Kind kind, const std::vector<Session>& sessions, const std::string& current, double seconds,
-                     const std::vector<view::PageDot>& dots = {}, bool hovered = false, double time = kDrawTime) {
+                     const std::vector<view::PageDot>& dots = {}, bool hovered = false, double time = kDrawTime,
+                     int percent = 100) {
     Stage stage(kind, 7);
     stage.sync(sessions, current, std::nullopt, 0);
     run_for(stage, seconds);
-    return render_image(kind, stage, sessions, current, dots, hovered, seconds, time);
+    return render_image(kind, stage, sessions, current, dots, hovered, seconds, time, kLabelTime, percent);
 }
 
-QImage sleeping_shot(scene::Kind kind) {
+QImage sleeping_shot(scene::Kind kind, int percent = 100) {
     Stage stage(kind, 7);
     double now = 0;
     for (int i = 0; i < 30; ++i) {
         now += .1;
         stage.step(.1, now);
     }
-    return render_image(kind, stage, {}, "", {}, false, now, 1.5);
+    return render_image(kind, stage, {}, "", {}, false, now, 1.5, kLabelTime, percent);
 }
 
 std::vector<view::PageDot> working_dots(std::size_t count, std::size_t current) {
@@ -151,6 +155,58 @@ std::vector<view::PageDot> working_dots(std::size_t count, std::size_t current) 
         dots[i].current = i == current;
     }
     return dots;
+}
+
+std::vector<Session> whale_work_sessions() {
+    std::vector<Helper> helpers = {helper("h1", "sonnet", "work"), helper("h2", "haiku", "read"),
+                                   helper("h3", "opus", "think")};
+    return {make_session("work", "crawler", "Building the window", "Writing the drawing code and fixing the borders.",
+                         "opus", "working", "work", 14, 0, helpers)};
+}
+
+std::vector<Session> crab_work_sessions() {
+    std::vector<Helper> helpers = {helper("h1", "sonnet", "work"), helper("h2", "haiku", "read"),
+                                   helper("h3", "opus", "think")};
+    return {make_session("work", "website", "Building the card", "Checking each dot and arrow.", "opus", "working",
+                         "work", 14, 0, helpers)};
+}
+
+std::vector<Session> crab_long_sessions() {
+    std::vector<Helper> helpers = {helper("h1", "sonnet", "work"), helper("h2", "haiku", "read")};
+    std::string project = "A very long project name for the crab window";
+    std::string title = "A long session title that should be shown after the project";
+    std::string step = "Writing a very long step description that must be elided at the end";
+    std::string said =
+        "This is a deliberately long sentence for the spoken line so that it wraps onto a second line and then "
+        "continues far enough to test that the extra words are elided without clipping anything.";
+    std::vector<Session> sessions = {
+        make_session("long", project, step, said, "opus", "working", "work", 123, 0, helpers),
+        make_session("other", project, "Another step", "Another said line.", "sonnet", "working", "read", 8, 0)};
+    sessions[0].title = title;
+    return sessions;
+}
+
+std::vector<Session> crab_failed_sessions() {
+    return {make_session("failed", "website", "Draw the card", "The draw stopped before the last card.", "opus",
+                         "failed", "sad", 11, 19)};
+}
+
+QImage crab_dots_shot(int percent) {
+    std::vector<Session> sessions = {
+        make_session("one", "one", "First page", "A working page.", "", "working", "think", 2, 0),
+        make_session("two", "two", "Second page", "A waiting page.", "", "waiting", "wait", 3, 0),
+        make_session("three", "three", "Third page", "A finished page.", "opus", "done", "happy", 4, 18),
+        make_session("four", "four", "Fourth page", "A failed page.", "", "failed", "sad", 5, 18),
+        make_session("five", "five", "Fifth page", "A stopped page.", "", "stopped", "wait", 6, 18)};
+    std::vector<view::PageDot> dots = {{view::Dot::Working, false, false},
+                                       {view::Dot::Waiting, false, true},
+                                       {view::Dot::Done, true, false},
+                                       {view::Dot::Failed, false, false},
+                                       {view::Dot::Stopped, false, false}};
+    Stage stage(scene::Kind::Crab, 7);
+    stage.sync(sessions, "three", std::nullopt, 0);
+    run_for(stage, .8);
+    return render_image(scene::Kind::Crab, stage, sessions, "three", dots, true, .8, 1.2, kLabelTime, percent);
 }
 
 }
@@ -170,22 +226,8 @@ int write_screenshots(const QString& folder) {
     std::vector<Named> images;
     auto add = [&](const QString& name, QImage image) { images.push_back({name, std::move(image)}); };
 
-    {
-        std::vector<Helper> helpers = {helper("h1", "sonnet", "work"), helper("h2", "haiku", "read"),
-                                       helper("h3", "opus", "think")};
-        std::vector<Session> sessions = {make_session("work", "crawler", "Building the window",
-                                                      "Writing the drawing code and fixing the borders.", "opus",
-                                                      "working", "work", 14, 0, helpers)};
-        add("whale_work", animated_shot(scene::Kind::Whale, sessions, "work", 1.5));
-    }
-    {
-        std::vector<Helper> helpers = {helper("h1", "sonnet", "work"), helper("h2", "haiku", "read"),
-                                       helper("h3", "opus", "think")};
-        std::vector<Session> sessions = {make_session("work", "website", "Building the card",
-                                                      "Checking each dot and arrow.", "opus", "working", "work", 14, 0,
-                                                      helpers)};
-        add("crab_work", animated_shot(scene::Kind::Crab, sessions, "work", 1.5));
-    }
+    add("whale_work", animated_shot(scene::Kind::Whale, whale_work_sessions(), "work", 1.5));
+    add("crab_work", animated_shot(scene::Kind::Crab, crab_work_sessions(), "work", 1.5));
     {
         std::vector<Session> sessions = {make_session("hat", "website", "Thinking about hats",
                                                       "The wizard hat is the Fable mark.", "fable", "working", "think",
@@ -225,31 +267,10 @@ int write_screenshots(const QString& folder) {
                                                       "sad", 11, 19)};
         add("whale_failed", animated_shot(scene::Kind::Whale, sessions, "failed", .8));
     }
-    {
-        std::vector<Session> sessions = {make_session("failed", "website", "Draw the card",
-                                                      "The draw stopped before the last card.", "opus", "failed", "sad",
-                                                      11, 19)};
-        add("crab_failed", animated_shot(scene::Kind::Crab, sessions, "failed", .8));
-    }
+    add("crab_failed", animated_shot(scene::Kind::Crab, crab_failed_sessions(), "failed", .8));
     add("whale_sleep", sleeping_shot(scene::Kind::Whale));
     add("crab_sleep", sleeping_shot(scene::Kind::Crab));
-    {
-        std::vector<Session> sessions = {
-            make_session("one", "one", "First page", "A working page.", "", "working", "think", 2, 0),
-            make_session("two", "two", "Second page", "A waiting page.", "", "waiting", "wait", 3, 0),
-            make_session("three", "three", "Third page", "A finished page.", "opus", "done", "happy", 4, 18),
-            make_session("four", "four", "Fourth page", "A failed page.", "", "failed", "sad", 5, 18),
-            make_session("five", "five", "Fifth page", "A stopped page.", "", "stopped", "wait", 6, 18)};
-        std::vector<view::PageDot> dots = {{view::Dot::Working, false, false},
-                                           {view::Dot::Waiting, false, true},
-                                           {view::Dot::Done, true, false},
-                                           {view::Dot::Failed, false, false},
-                                           {view::Dot::Stopped, false, false}};
-        Stage stage(scene::Kind::Crab, 7);
-        stage.sync(sessions, "three", std::nullopt, 0);
-        run_for(stage, .8);
-        add("crab_dots", render_image(scene::Kind::Crab, stage, sessions, "three", dots, true, .8, 1.2));
-    }
+    add("crab_dots", crab_dots_shot(100));
     {
         std::vector<Session> sessions;
         for (int i = 0; i < 9; ++i) {
@@ -277,20 +298,7 @@ int write_screenshots(const QString& folder) {
         add("whale_slide",
             render_image(scene::Kind::Whale, stage, sessions, "b", working_dots(2, 1), false, 1.33, 2.1));
     }
-    {
-        std::vector<Helper> helpers = {helper("h1", "sonnet", "work"), helper("h2", "haiku", "read")};
-        std::string project = "A very long project name for the crab window";
-        std::string title = "A long session title that should be shown after the project";
-        std::string step = "Writing a very long step description that must be elided at the end";
-        std::string said =
-            "This is a deliberately long sentence for the spoken line so that it wraps onto a second line and then "
-            "continues far enough to test that the extra words are elided without clipping anything.";
-        std::vector<Session> sessions = {
-            make_session("long", project, step, said, "opus", "working", "work", 123, 0, helpers),
-            make_session("other", project, "Another step", "Another said line.", "sonnet", "working", "read", 8, 0)};
-        sessions[0].title = title;
-        add("crab_long_text", animated_shot(scene::Kind::Crab, sessions, "long", 1.0, working_dots(2, 0)));
-    }
+    add("crab_long_text", animated_shot(scene::Kind::Crab, crab_long_sessions(), "long", 1.0, working_dots(2, 0)));
     {
         std::vector<Helper> helpers = {helper("h1", "opus", "work"),   helper("h2", "sonnet", "read"),
                                        helper("h3", "haiku", "think"), helper("h4", "fable", "wait"),
@@ -299,6 +307,19 @@ int write_screenshots(const QString& folder) {
                                                       "All six helpers are out on the sand.", "opus", "working", "work",
                                                       21, 0, helpers)};
         add("crab_six_babies", animated_shot(scene::Kind::Crab, sessions, "six", 2.0));
+    }
+    for (int percent : {75, 50}) {
+        QString suffix = "_" + QString::number(percent);
+        add("crab_work" + suffix,
+            animated_shot(scene::Kind::Crab, crab_work_sessions(), "work", 1.5, {}, false, kDrawTime, percent));
+        add("whale_work" + suffix,
+            animated_shot(scene::Kind::Whale, whale_work_sessions(), "work", 1.5, {}, false, kDrawTime, percent));
+        add("crab_long_text" + suffix, animated_shot(scene::Kind::Crab, crab_long_sessions(), "long", 1.0,
+                                                     working_dots(2, 0), false, kDrawTime, percent));
+        add("crab_sleep" + suffix, sleeping_shot(scene::Kind::Crab, percent));
+        add("crab_dots" + suffix, crab_dots_shot(percent));
+        add("crab_failed" + suffix,
+            animated_shot(scene::Kind::Crab, crab_failed_sessions(), "failed", .8, {}, false, kDrawTime, percent));
     }
 
     bool ok = true;
@@ -311,6 +332,7 @@ int write_screenshots(const QString& folder) {
     constexpr int columns = 4;
     constexpr int cell_width = 340;
     constexpr int cell_height = 300;
+    const Layout& slot = layout_for(100);
     int rows = static_cast<int>((images.size() + columns - 1) / columns);
     QImage sheet(cell_width * columns * 2, cell_height * rows * 2, QImage::Format_ARGB32_Premultiplied);
     sheet.setDevicePixelRatio(2.0);
@@ -320,15 +342,18 @@ int write_screenshots(const QString& folder) {
     QFont caption;
     caption.setPixelSize(12);
     painter.setFont(caption);
-    const Layout& layout = layout_for(100);
     for (std::size_t i = 0; i < images.size(); ++i) {
         int col = static_cast<int>(i % columns);
         int row = static_cast<int>(i / columns);
-        double x = col * cell_width + 10;
-        double y = row * cell_height + 10;
-        painter.drawImage(QRectF(x, y, layout.width, layout.height), images[i].image);
+        double picture_width = images[i].image.width() / images[i].image.devicePixelRatio();
+        double picture_height = images[i].image.height() / images[i].image.devicePixelRatio();
+        double cell_x = col * cell_width;
+        double cell_y = row * cell_height;
+        double x = cell_x + (cell_width - picture_width) / 2.0;
+        double y = cell_y + 10 + (slot.height - picture_height) / 2.0;
+        painter.drawImage(QRectF(x, y, picture_width, picture_height), images[i].image);
         painter.setPen(QColor("#1a1a1a"));
-        painter.drawText(QRectF(col * cell_width, y + layout.height + 4, cell_width, 22),
+        painter.drawText(QRectF(cell_x, cell_y + 10 + slot.height + 4, cell_width, 22),
                          static_cast<int>(Qt::AlignHCenter | Qt::AlignVCenter), images[i].name);
     }
     painter.end();
