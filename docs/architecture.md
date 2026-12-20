@@ -94,6 +94,12 @@ Dependencies point one way: `window` → `view`, `scene`, `core`; `view` → `co
 | `build-deb` | Builds the package in that image and puts it in `dist/` |
 | `test-deb` | Installs, runs and removes the package in clean containers |
 
+### docs
+
+| File | Job |
+|---|---|
+| `conversations/` | Reviewed archive of the development conversation |
+
 ## Rules
 
 - A file has one job. A helper needed by two files moves to the lowest layer that fits.
