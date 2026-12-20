@@ -6,6 +6,7 @@
 
 namespace pets::scene {
 enum class Kind;
+class Scene;
 }
 
 class QEnterEvent;
@@ -24,6 +25,7 @@ public:
     void set_size(int percent);
     void set_sessions(const std::vector<Session>& sessions, double now);
     void set_locked(bool locked, double now);
+    const scene::Scene& current_scene() const;
 
 signals:
     void minimize_requested();

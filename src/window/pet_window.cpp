@@ -587,6 +587,10 @@ void PetWindow::set_locked(bool locked, double now) {
     impl_->set_locked(locked, now);
 }
 
+const scene::Scene& PetWindow::current_scene() const {
+    return impl_->stage.current();
+}
+
 void PetWindow::paintEvent(QPaintEvent* event) {
     QPainter painter(this);
     impl_->paint(painter, event->rect());

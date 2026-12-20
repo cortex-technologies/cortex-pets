@@ -70,6 +70,11 @@ endif()
 
 add_subdirectory(packaging)
 
+option(CORTEX_PETS_RECORDER "Build the GIF recorder" OFF)
+if(CORTEX_PETS_RECORDER)
+    add_subdirectory(tools/record)
+endif()
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
