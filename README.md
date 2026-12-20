@@ -6,13 +6,11 @@ Small floating windows with a pet that plays while your coding agent works: a cr
 
 ## Install
 
-The package is for Ubuntu 24.04 or newer on amd64. There is no download yet, so clone the repository and build it. The build needs Docker; the package is written to `dist/`.
+The package is for Ubuntu 24.04 or newer on amd64. Download the `.deb` and `SHA256SUMS` from the [latest release](https://github.com/cortex-technologies/cortex-pets/releases/latest), then run this in the download folder:
 
 ```bash
-git clone https://github.com/cortex-technologies/cortex-pets.git
-cd cortex-pets
-packaging/build-deb
-sudo apt install ./dist/cortex-pets_0.2.1_amd64.deb
+sha256sum -c SHA256SUMS
+sudo apt install ./cortex-pets_0.2.1_amd64.deb
 cortex-pets setup claude
 cortex-pets setup cmd
 cortex-pets enable
@@ -46,7 +44,7 @@ cortex-pets setup --remove --all
 sudo apt remove cortex-pets
 ```
 
-More details are in [docs/usage.md](docs/usage.md). To build and test the project, see [docs/contributing.md](docs/contributing.md).
+More details are in [docs/usage.md](docs/usage.md). To build the package yourself, see [docs/contributing.md](docs/contributing.md).
 
 ## Licence
 
