@@ -28,6 +28,11 @@ PetState pet_from_json(const nlohmann::json& value) {
         else
             state.hidden = Hidden::No;
     }
+    if (value.contains("size")) {
+        const auto& size = value["size"];
+        if (size.is_number_integer() && (size == 50 || size == 75 || size == 100))
+            state.size = size.get<int>();
+    }
     return state;
 }
 
@@ -64,6 +69,7 @@ bool save_state(const std::filesystem::path& path, const PersistedState& state) 
         nlohmann::ordered_json out = nlohmann::ordered_json::object();
         out["seen"] = pet.seen;
         out["hidden"] = hidden_name(static_cast<int>(pet.hidden));
+        out["size"] = pet.size;
         return out;
     };
     pets["claude"] = make_pet(state.claude);

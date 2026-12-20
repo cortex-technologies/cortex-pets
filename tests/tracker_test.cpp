@@ -1,6 +1,8 @@
 #include "check.hpp"
 
+#include "core/files.hpp"
 #include "core/process.hpp"
+#include "core/store.hpp"
 #include "core/tracker.hpp"
 
 #include <cstdlib>
@@ -418,6 +420,95 @@ void test_persisted_load_and_process() {
     }
 }
 
+void test_size() {
+    FakeProc proc;
+    {
+        pets::Tracker tracker(proc.ops());
+        CHECK(tracker.snapshot()["pets"]["claude"]["size"] == 100);
+        CHECK(tracker.snapshot()["pets"]["cmd"]["size"] == 100);
+        CHECK(tracker.persisted().claude.size == 100);
+        CHECK(tracker.persisted().cmd.size == 100);
+        CHECK(!tracker.take_snapshot_changed());
+        CHECK(!tracker.take_state_changed());
+
+        CHECK(tracker.set_size("claude", 75));
+        CHECK(tracker.snapshot()["pets"]["claude"]["size"] == 75);
+        CHECK(tracker.snapshot()["pets"]["cmd"]["size"] == 100);
+        CHECK(tracker.take_snapshot_changed());
+        CHECK(tracker.take_state_changed());
+
+        CHECK(!tracker.set_size("claude", 75));
+        CHECK(!tracker.take_snapshot_changed());
+        CHECK(!tracker.take_state_changed());
+
+        CHECK(tracker.set_size("", 50));
+        CHECK(tracker.snapshot()["pets"]["claude"]["size"] == 50);
+        CHECK(tracker.snapshot()["pets"]["cmd"]["size"] == 50);
+        CHECK(tracker.take_snapshot_changed());
+        CHECK(tracker.take_state_changed());
+
+        CHECK(!tracker.set_size("claude", 60));
+        CHECK(!tracker.set_size("nope", 75));
+        CHECK(!tracker.set_size("", 40));
+        CHECK(!tracker.set_size("", 0));
+        CHECK(tracker.snapshot()["pets"]["claude"]["size"] == 50);
+        CHECK(tracker.snapshot()["pets"]["cmd"]["size"] == 50);
+        CHECK(tracker.persisted().claude.size == 50);
+        CHECK(tracker.persisted().cmd.size == 50);
+        CHECK(!tracker.take_snapshot_changed());
+        CHECK(!tracker.take_state_changed());
+    }
+    {
+        std::filesystem::path temp = make_temp_dir();
+        pets::Tracker tracker(proc.ops());
+        tracker.handle_event(claude_event("UserPromptSubmit", "s", 31), 10.0);
+        tracker.hide("claude");
+        CHECK(tracker.set_size("claude", 75));
+        CHECK(tracker.set_size("cmd", 50));
+        pets::PersistedState state = tracker.persisted();
+        CHECK(pets::save_state(temp / "state.json", state));
+        std::optional<std::string> text = pets::read_file(temp / "state.json");
+        CHECK(text.has_value());
+        if (text) {
+            std::size_t hidden = text->find("\"hidden\": \"always\"");
+            std::size_t size = text->find("\"size\": 75");
+            CHECK(hidden != std::string::npos && size != std::string::npos && hidden < size);
+        }
+        pets::PersistedState loaded = pets::load_state(temp / "state.json");
+        CHECK(loaded.claude.seen);
+        CHECK(loaded.claude.hidden == pets::Hidden::Always);
+        CHECK(loaded.claude.size == 75);
+        CHECK(loaded.cmd.size == 50);
+
+        auto write_state = [&](const std::string& name, const std::string& content) {
+            std::filesystem::path path = temp / name;
+            std::ofstream out(path);
+            out << content;
+            return path;
+        };
+        pets::PersistedState missing = pets::load_state(write_state(
+            "missing.json",
+            R"({"version":1,"pets":{"claude":{"seen":true,"hidden":"always"},"cmd":{"seen":true,"hidden":"until-prompt"}}})"));
+        CHECK(missing.claude.size == 100);
+        CHECK(missing.cmd.size == 100);
+        CHECK(missing.claude.seen);
+        CHECK(missing.claude.hidden == pets::Hidden::Always);
+        CHECK(missing.cmd.seen);
+        CHECK(missing.cmd.hidden == pets::Hidden::UntilPrompt);
+
+        pets::PersistedState invalid = pets::load_state(write_state(
+            "invalid.json",
+            R"({"version":1,"pets":{"claude":{"seen":true,"hidden":"always","size":60},"cmd":{"seen":true,"hidden":"no","size":"75"}}})"));
+        CHECK(invalid.claude.size == 100);
+        CHECK(invalid.cmd.size == 100);
+        CHECK(invalid.claude.seen);
+        CHECK(invalid.claude.hidden == pets::Hidden::Always);
+        CHECK(invalid.cmd.seen);
+        CHECK(invalid.cmd.hidden == pets::Hidden::No);
+        std::filesystem::remove_all(temp);
+    }
+}
+
 }
 
 int main() {
@@ -429,5 +520,6 @@ int main() {
     test_titles();
     test_expiry_and_tick();
     test_persisted_load_and_process();
+    test_size();
     return check_failures == 0 ? 0 : 1;
 }

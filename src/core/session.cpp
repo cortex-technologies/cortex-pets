@@ -18,6 +18,10 @@ std::string hidden_name(int hidden) {
     return "no";
 }
 
+bool valid_size(int size) {
+    return size == 50 || size == 75 || size == 100;
+}
+
 nlohmann::json parse_json_safe(const std::string& text) {
     try {
         nlohmann::json value = nlohmann::json::parse(text, nullptr, false);

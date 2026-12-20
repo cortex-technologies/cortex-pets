@@ -24,6 +24,7 @@ enum class Hidden : std::uint8_t { No = 0, UntilPrompt = 1, Always = 2 };
 struct PetState {
     bool seen = false;
     Hidden hidden = Hidden::No;
+    int size = 100;
 };
 
 struct PersistedState {
@@ -43,6 +44,7 @@ public:
     bool show(const std::string& pet);
     bool hide(const std::string& pet);
     bool minimize(const std::string& pet);
+    bool set_size(const std::string& pet, int size);
 
     bool needs_tick() const;
     double next_tick_at() const;

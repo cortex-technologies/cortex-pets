@@ -144,6 +144,7 @@ nlohmann::ordered_json Tracker::build_persisted() const {
         nlohmann::ordered_json out = nlohmann::ordered_json::object();
         out["seen"] = state.seen;
         out["hidden"] = hidden_name(static_cast<int>(state.hidden));
+        out["size"] = state.size;
         return out;
     };
     root["pets"] = nlohmann::ordered_json::object();
@@ -161,6 +162,7 @@ nlohmann::ordered_json Tracker::build_snapshot() const {
         nlohmann::ordered_json out = nlohmann::ordered_json::object();
         out["seen"] = state.seen;
         out["hidden"] = hidden_name(static_cast<int>(state.hidden));
+        out["size"] = state.size;
         return out;
     };
     pet_map["claude"] = make_pet(pets_[0]);
@@ -827,6 +829,21 @@ bool Tracker::minimize(const std::string& pet) {
     if (idx < 0)
         return false;
     pets_[idx].hidden = Hidden::UntilPrompt;
+    return refresh();
+}
+
+bool Tracker::set_size(const std::string& pet, int size) {
+    if (!valid_size(size))
+        return false;
+    if (pet.empty()) {
+        pets_[0].size = size;
+        pets_[1].size = size;
+    } else {
+        int idx = pet_index(pet);
+        if (idx < 0)
+            return false;
+        pets_[idx].size = size;
+    }
     return refresh();
 }
 
