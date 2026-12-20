@@ -14,7 +14,7 @@ Where code lives and what each file is for. `design.md` says how the product beh
 | `mods` | embedded in `pets_core` | The Command Code mod | Node built-ins |
 | `packaging` | `.deb` | Service unit, man page, completions, build image | |
 | `tests` | ctest | One test file per module, plus end-to-end tests | Everything |
-| `tools` | | Developer setup and formatting | |
+| `tools` | | Developer setup, formatting and GIF recording | |
 
 Dependencies point one way: `window` → `view`, `scene`, `core`; `view` → `core`; `cli` → `core`. `scene` depends on nothing, so it can move to another display later. Qt is used in `src/window` only.
 
@@ -94,10 +94,27 @@ Dependencies point one way: `window` → `view`, `scene`, `core`; `view` → `co
 | `build-deb` | Builds the package in that image and puts it in `dist/` |
 | `test-deb` | Installs, runs and removes the package in clean containers |
 
+### tools
+
+| File | Job |
+|---|---|
+| `dev-setup` | Creates `.venv`, installs the pinned Prettier and sets the Git hooks path |
+| `format` | Formats and checks all tracked and new files |
+| `requirements-dev.txt` | Pinned versions of clang-format, gersemi, ruff, yamllint and hadolint |
+| `make-gifs` | Builds the recorder and writes the four GIFs with ffmpeg |
+| `record/recorder.cpp` | Offscreen recorder for the demo, size and click scenes |
+| `record/CMakeLists.txt` | The developer-only `pets-recorder` target |
+
 ### docs
 
 | File | Job |
 |---|---|
+| `architecture.md` | Where code lives and what each file is for |
+| `contributing.md` | Setup, building, packaging, formatting and Git workflow |
+| `design.md` | How the product behaves |
+| `usage.md` | First use, window controls, commands and uninstall |
+| `media/clicks.gif`, `media/sizes.gif` | README recordings of clicking and sizes |
+| `media/demo-crab.gif`, `media/demo-whale.gif` | README recordings of the two demo windows |
 | `conversations/` | Reviewed archive of the development conversation |
 
 ## Rules

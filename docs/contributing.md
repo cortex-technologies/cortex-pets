@@ -26,6 +26,10 @@ Run `packaging/build-deb` to build the package and copy it to `dist/`. The first
 
 Run `packaging/test-deb [package.deb]` to install the package in fresh `ubuntu:24.04` and `ubuntu:26.04` containers, run the checks, and remove it again. Without an argument it tests the newest package in `dist/`.
 
+## Recording the GIFs
+
+Run `tools/make-gifs [DIR]` to build the developer-only `pets-recorder` target in `build-record` and record the four scenes into `docs/media` by default. It runs the four scenes at the same time against the offscreen Qt platform and pipes their raw frames to `ffmpeg`, which must be installed. The recorder is only built when `CORTEX_PETS_RECORDER` is on and is never installed or packaged.
+
 ## Formatting and linting
 
 Run `tools/format` to format all tracked and new files. Run `tools/format --check` to verify without changing files; it exits 1 and lists files that differ. Run it before reporting work.
