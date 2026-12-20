@@ -85,8 +85,9 @@ Label page_label(const Session& session, const std::vector<Session>& pages, doub
     Label label;
     label.headline = headline_for(session);
     label.said = session.said.empty() ? "Nothing to report yet." : session.said;
-    std::string foot = name_for(session, pages);
-    foot += " \xC2\xB7 " + format_duration(session.started, session.ended, now);
+    label.name = name_for(session, pages);
+    label.time = format_duration(session.started, session.ended, now);
+    std::string foot = label.name + " \xC2\xB7 " + label.time;
     foot += " \xC2\xB7 " + std::to_string(session.steps) + (session.steps == 1 ? " step" : " steps");
     std::size_t helpers = session.helpers.size();
     if (helpers > 0) {
@@ -97,7 +98,7 @@ Label page_label(const Session& session, const std::vector<Session>& pages, doub
 }
 
 Label sleeping_label() {
-    return Label{"Sleeping", "Waiting for the next prompt", ""};
+    return Label{"Sleeping", "Waiting for the next prompt", "", "", ""};
 }
 
 }

@@ -10,6 +10,8 @@ struct Label {
     std::string headline;
     std::string said;
     std::string foot;
+    std::string name;
+    std::string time;
 };
 
 Label page_label(const Session& session, const std::vector<Session>& pages, double now);

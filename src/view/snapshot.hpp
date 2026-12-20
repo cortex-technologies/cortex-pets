@@ -10,6 +10,7 @@ namespace pets::view {
 struct PetView {
     bool seen = false;
     bool visible = false;
+    int size = 100;
 };
 
 struct Snapshot {

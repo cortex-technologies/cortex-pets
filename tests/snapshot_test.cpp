@@ -14,8 +14,10 @@ int main() {
     CHECK(parsed.has_value());
     CHECK(parsed->claude.seen);
     CHECK(parsed->claude.visible);
+    CHECK(parsed->claude.size == 100);
     CHECK(!parsed->cmd.seen);
     CHECK(!parsed->cmd.visible);
+    CHECK(parsed->cmd.size == 100);
     CHECK(parsed->sessions.size() == 1);
     CHECK(parsed->sessions[0].id == "s1");
     CHECK(parsed->sessions[0].pet == "claude");
@@ -31,10 +33,21 @@ int main() {
     CHECK(parsed->sessions[0].helpers.size() == 1);
     CHECK(parsed->sessions[0].helpers[0] == (Helper{"h1", "haiku", "read"}));
 
-    parsed = parse_snapshot(R"({"type":"state","pets":{},"sessions":[{"id":"s2","pet":"claude"}]})");
+    parsed = parse_snapshot(
+        R"({"type":"state","pets":{"claude":{"seen":true,"hidden":"no","size":75},"cmd":{"seen":false,"hidden":"no","size":50}},"sessions":[]})");
     CHECK(parsed.has_value());
-    CHECK(!parsed->claude.seen);
-    CHECK(!parsed->claude.visible);
+    CHECK(parsed->claude.size == 75);
+    CHECK(parsed->cmd.size == 50);
+
+    parsed = parse_snapshot(
+        R"({"type":"state","pets":{"claude":{"seen":true,"hidden":"no","size":60},"cmd":{"seen":false,"hidden":"no","size":"75"}},"sessions":[{"id":"s2","pet":"claude"}]})");
+    CHECK(parsed.has_value());
+    CHECK(parsed->claude.size == 100);
+    CHECK(parsed->cmd.size == 100);
+    CHECK(parsed->claude.seen);
+    CHECK(parsed->claude.visible);
+    CHECK(!parsed->cmd.seen);
+    CHECK(!parsed->cmd.visible);
     CHECK(parsed->sessions.size() == 1);
     CHECK(parsed->sessions[0].project.empty());
     CHECK(parsed->sessions[0].title.empty());

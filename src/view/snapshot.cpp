@@ -40,6 +40,15 @@ PetView parse_pet(const nlohmann::json& pets, const char* name) {
         hidden = object["hidden"].get<std::string>();
     }
     view.visible = view.seen && hidden == "no";
+    if (object.contains("size") && object["size"].is_number_integer()) {
+        const auto& size = object["size"];
+        if (size == 50)
+            view.size = 50;
+        else if (size == 75)
+            view.size = 75;
+        else if (size == 100)
+            view.size = 100;
+    }
     return view;
 }
 

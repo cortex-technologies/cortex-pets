@@ -39,6 +39,8 @@ int main() {
         CHECK(label.foot == "Map \xC2\xB7 "
                             "0:10"
                             " \xC2\xB7 3 steps");
+        CHECK(label.name == "Map");
+        CHECK(label.time == "0:10");
 
         working.step = "";
         label = page_label(working, {working}, 10);
@@ -84,6 +86,8 @@ int main() {
         Session hour = make_session("a", "working", "P", "", 0, 0, 1, 0);
         Label label = page_label(hour, {hour}, 3600);
         CHECK(label.foot == "P \xC2\xB7 1:00:00 \xC2\xB7 1 step");
+        CHECK(label.name == "P");
+        CHECK(label.time == "1:00:00");
         label = page_label(hour, {hour}, 3671);
         CHECK(label.foot == "P \xC2\xB7 1:01:11 \xC2\xB7 1 step");
         label = page_label(hour, {hour}, 3599);
@@ -114,10 +118,14 @@ int main() {
         Session titled = make_session("c", "working", "Mapping", "Panel", 100, 0, 1, 0);
         label = page_label(titled, {first, second, titled}, 120);
         CHECK(label.foot == "Mapping: Panel \xC2\xB7 0:20 \xC2\xB7 1 step");
+        CHECK(label.name == "Mapping: Panel");
+        CHECK(label.time == "0:20");
 
         Session alone = make_session("d", "working", "Mapping", "", 100, 0, 1, 0);
         label = page_label(alone, {alone}, 120);
         CHECK(label.foot == "Mapping \xC2\xB7 0:20 \xC2\xB7 1 step");
+        CHECK(label.name == "Mapping");
+        CHECK(label.time == "0:20");
     }
 
     {
@@ -137,6 +145,8 @@ int main() {
         CHECK(sleeping.headline == "Sleeping");
         CHECK(sleeping.said == "Waiting for the next prompt");
         CHECK(sleeping.foot.empty());
+        CHECK(sleeping.name.empty());
+        CHECK(sleeping.time.empty());
     }
 
     return check_failures ? 1 : 0;
